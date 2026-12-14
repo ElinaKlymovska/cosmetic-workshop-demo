@@ -8,8 +8,11 @@ const ShopDemo = (() => {
     const s = game.session;
     if (s.time + 1e-9 < (nextAction.get(s) ?? 0)) return;
     nextAction.set(s, s.time + INTERVAL);
-    const action = Strategy.choose(Strategy.observe(s), "value");
-    if (action) game.command(action.type, action.index);
+    const view = Strategy.observe(s);
+    // Slingshots: shoot and pour; the ring only carries products.
+    const action = s.sling ? Strategy.chooseSling(view, "value") : Strategy.choose(view, "value");
+    if (action?.type === "fling") game.command("fling", { ...action.index, path: null });
+    else if (action) game.command(action.type, action.index);
   }
   function advance(game, seconds) {
     if (game.phase !== "playing") return;

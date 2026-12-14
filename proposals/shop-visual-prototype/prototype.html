@@ -2,8 +2,8 @@
 <html lang="uk">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Cosmetic Workshop — новий вигляд (прототип)</title>
-<link rel="stylesheet" href="style.css">
+<title>Cosmetic Workshop</title>
+<link rel="stylesheet" href="style.css?v=09f90b6e64">
 <main>
   <div id="demo-tools" class="demo-tools" hidden>
     <p id="demo-status" role="status">Показ роботи · чотири цехи</p>
@@ -19,7 +19,6 @@
       <button id="pause" disabled>Пауза</button>
       <button id="next" aria-label="Наступний рівень">›</button>
     </nav>
-    <p id="hint" class="hint"></p>
     <p id="progress" class="progress" aria-live="polite"></p>
     <section id="overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="dialog-title" hidden>
       <div class="panel">
@@ -43,20 +42,18 @@
     <div id="levels" class="levels" role="group" aria-label="Вибір рівня"></div>
     <p id="status" role="status"></p>
     <button id="restart">Почати рівень заново</button>
-    <p>Натисніть передній ресурс у черзі або клавішу 1–4, щоб запустити його на кільце. Натисніть посудину на лавці, щоб повернути її на кільце; значок лійки поруч — щоб розлити. R — почати рівень заново, пробіл або Escape — пауза. Повернення у вкладку чекає вашого продовження.</p>
+    <p>Відтягніть ресурс у рогатці вниз і відпустіть, щоб вистрілити в підсвічену кімнату. Клавіатура: 1–4 або кнопка рогатки, потім кнопка кімнати. Не та кімната — промах: ресурс повертається кільцем і жолобом у кінець своєї черги. Кільце везе готові продукти на лавку; посудину з лавки можна так само вистрілити в кімнату, якій вона потрібна, а значок лійки — розлити. R — почати рівень заново, пробіл або Escape — пауза. Повернення у вкладку чекає вашого продовження.</p>
     <p>Наступний рівень відкривається після перемоги. Прогрес зберігається в цьому браузері; новий запуск починає чисту партію на найдальшому відкритому рівні.</p>
-    <p>Коло 6 с, варіння 3 с, каретка 3 с, розлив 1,5 с. Зміна за рівнями: 75 / 90 / 105 / 110 / 120 / 120 / 130 / 130 / 140 / 150 с.</p>
+    <p>Коло 6 с, політ 0,45 с, варіння 3 с, каретка 3 с, розлив 1,5 с.</p>
   </details>
 </main>
-<script src="../shop-bench-v1/engine.js"></script>
-<script src="../shop-bench-v1/campaign.js"></script>
-<script src="../shop-bench-v1/strategy.js"></script>
-<script src="../shop-bench-v1/onboarding.js"></script>
-<script src="tutorial.js"></script>
-<script src="../shop-bench-v1/demo.js"></script>
-<script src="../shop-bench-v1/recipe-layout.js"></script>
-<script src="../shop-bench-v1/machine-motion.js"></script>
-<script src="../shop-bench-v1/recipe-hints.js"></script>
-<script src="view.js"></script>
-<script src="controller.js"></script>
+<script src="../shop-bench-v1/engine.js?v=09f90b6e64"></script>
+<script src="../shop-bench-v1/slingshot.js?v=09f90b6e64"></script>
+<script src="../shop-bench-v1/campaign.js?v=09f90b6e64"></script>
+<script src="../shop-bench-v1/strategy.js?v=09f90b6e64"></script>
+<script src="../shop-bench-v1/onboarding.js?v=09f90b6e64"></script>
+<script src="../shop-bench-v1/demo.js?v=09f90b6e64"></script>
+<script src="../shop-bench-v1/machine-motion.js?v=09f90b6e64"></script>
+<script src="view.js?v=09f90b6e64"></script>
+<script src="controller.js?v=09f90b6e64"></script>
 </html>

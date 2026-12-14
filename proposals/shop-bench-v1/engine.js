@@ -29,6 +29,8 @@ function point(p) {
 const STEP = 0.01, CAP = 6, POS = 12, LOOP = 6, WORK = 3, PACK = 1.5, FILL_MOVE = 3;
 // Fair failure: one revive per attempt adds time; the field state is kept.
 const REVIVE_TIME = 20, REVIVES = 1;
+// Slingshot proposal (04.12.2026): an aimed throw lands straight in a room, no ring.
+const FLIGHT = 0.45;
 const CART_HOME = 1, CART_FILL = 4.25, CART_RETURN = 1.1;
 const CART_PHASES = Object.freeze({ approach: .65, grip: .35, lift: .45, carry: 1.1, release: .45 });
 function carriageMotion(filler) {
@@ -79,7 +81,7 @@ class Machine {
   wants() {
     if (!this.open) return [];
     const kinds = [];
-    for (const s of this.slots) if (!s.filled && !kinds.includes(s.kind)) kinds.push(s.kind);
+    for (const s of this.slots) if (!s.filled && !s.reserved && !kinds.includes(s.kind)) kinds.push(s.kind);
     return kinds;
   }
   accepts(kind) { return this.wants().includes(kind); }
@@ -95,14 +97,19 @@ class Machine {
     this.remaining = Math.max(0, this.remaining - dt);
     if (this.remaining > 1e-9) return null;
     this.remaining = 0;
-    for (const s of this.slots) { s.filled = false; delete s.arrival; }
+    for (const s of this.slots) { s.filled = false; s.reserved = false; delete s.arrival; }
     return this.product;
   }
 }
 
 class Session {
-  constructor(level) {
+  constructor(level, options = {}) {
     this.level = level;
+    // Slingshot mode: items are thrown straight into a chosen room instead of riding the ring.
+    this.sling = !!options.sling;
+    // Where a missed throw goes: "queue" (approved), "belt" or "loop" (ring test variants).
+    // Sling mode (approved 04.12.2026): no ring. An item goes straight into a room that needs it and has a free
+    // place; tapping the front of a queue parks it on the bench, tapping parked raw sends it back to its queue end.
     this.rows = level.queues.map(r => [...(r || "")].map(c => ({ kind: SYM[c] })));
     // Minimum the shift must deliver, by product; more is always allowed.
     this.quota = Object.fromEntries(Object.entries(level.quota || {}).map(([k, n]) => [JAR[k] || k, n]));
@@ -124,6 +131,9 @@ class Session {
     this.requests = [];
     this.returns = [];
     this.pours = [];
+    this.flings = [];
+    this.taps = [];
+    this.flights = [];
     this.queues = this.rows.map(r => r.map(b => this.ball(b.kind)));
     this.machines = this.level.machines.map(([id, room, sil, prod]) =>
       new Machine(id, room, sil, JAR[prod] || prod));
@@ -165,15 +175,22 @@ class Session {
   get exhausted() {
     return this.queues.every(q => !q.length) && !this.filler.item && this.bench.every(b => !b) &&
       this.machines.every(m => !m.processing && !m.out) &&
-      this.belt.length === 0;
+      this.belt.length === 0 && this.flights.length === 0;
   }
   // Tutorial level: a product that has landed on the bench is poured by itself; no return to the ring.
   get autoPour() { return !!this.level.autoPour; }
-  get canLaunch() { return this.result === "playing" && this.belt.length < CAP; }
+  get canLaunch() { return this.result === "playing" && !this.sling && this.belt.length < CAP; }
+  canTap(q) { return this.result === "playing" && this.sling && !!this.queues[q]?.length && this.bench.some(b => !b); }
 
-  request(q) { if (this.result === "playing") this.requests.push(q); }
-  returnToBelt(i) { if (this.result === "playing" && !this.autoPour) this.returns.push(i); }
+  request(q) { if (this.result === "playing" && !this.sling) this.requests.push(q); }
+  returnToBelt(i) { if (this.result === "playing" && !this.autoPour && !this.sling) this.returns.push(i); }
+  tap(source) { if (this.result === "playing" && this.sling) this.taps.push(source); }
+  isRaw(b) { return !!b && !PRODUCTS.includes(b.kind); }
   pour(i) { if (this.result === "playing") this.pours.push(i); }
+  // source: {queue:i} or {bench:i}; room: "UL"/"UR"/"LL"/"LR" (ignored unless that room takes the item);
+  // path: view-only {from:{x,y}, to:{x,y}} for drawing the throw.
+  fling(source, room, path) { if (this.result === "playing" && this.sling) this.flings.push({ ...source, room, path }); }
+  flying(b) { return this.flights.some(f => f.ball === b); }
 
   canInsert(p) {
     if (this.belt.length >= CAP) return false;
@@ -203,7 +220,7 @@ class Session {
   // finish cook/pour -> age patience -> move belt (machine then shop by path) -> launches/returns/pours -> emit -> win/left
   tick(dt) {
     if (this.result !== "playing") {
-      this.requests.length = 0; this.returns.length = 0; this.pours.length = 0;
+      this.requests.length = 0; this.returns.length = 0; this.pours.length = 0; this.flings.length = 0; this.taps.length = 0;
       return;
     }
     if (this.started) {
@@ -214,8 +231,11 @@ class Session {
       }
       this.tickFiller(dt);
       this.move(dt / LOOP);
+      this.tickFlights();
     }
     this.applyLaunches();
+    this.applyFlings();
+    this.applyTaps();
     this.applyReturns();
     this.applyPours();
     for (const m of this.machines) this.emit(m);
@@ -284,13 +304,86 @@ class Session {
     }
   }
 
-  intake(m, b) {
-    if (!m.accepts(b.kind)) return;
+  intake(m, b, at) {
+    if (!m.accepts(b.kind)) return false;
     const slot = m.slots.find(s => !s.filled && s.kind === b.kind);
-    this.belt.splice(this.belt.indexOf(b), 1);
+    const i = this.belt.indexOf(b);
+    if (i >= 0) this.belt.splice(i, 1);
     m.take(b.kind);
     // Record the exact claimed slot; repeated ingredients have independent arrivals.
-    slot.arrival = { id: b.id, time: this.time, pos: m.input };
+    slot.arrival = at ? { id: b.id, time: this.time, at } : { id: b.id, time: this.time, pos: m.input };
+    return true;
+  }
+
+  applyFlings() {
+    while (this.flings.length) {
+      const c = this.flings.shift();
+      let b;
+      if (c.queue !== undefined) {
+        const q = this.queues[c.queue];
+        b = q && q[0];
+        if (!b) continue;
+        const m = this.machines.find(x => x.room === c.room);
+        if (!m || !m.accepts(b.kind)) continue;
+        q.shift();
+        b.from = c.queue;
+      } else {
+        b = this.bench[c.bench];
+        const landed = b && (!b.seating || this.time + 1e-9 >= b.seating.time + b.seating.duration);
+        // The seat stays reserved during the throw; a miss leaves the vessel where it was.
+        if (!landed || this.waiting[c.bench] || this.filler.item === b || this.flying(b)) continue;
+        const m = this.machines.find(x => x.room === c.room);
+        if (!m || !m.accepts(b.kind)) continue;
+      }
+      // Aim is never the challenge: the room's slot is reserved at release, so nothing can miss.
+      const target = this.machines.find(x => x.room === c.room);
+      const slot = target.slots.find(s => !s.filled && !s.reserved && s.kind === b.kind);
+      slot.reserved = true;
+      this.flights.push({ ball: b, queue: c.queue, seat: c.bench, room: c.room, slot, time: this.time, duration: FLIGHT, path: c.path });
+      this.started = true;
+    }
+  }
+
+  tickFlights() {
+    for (const f of this.flights.slice()) {
+      if (this.time + 1e-9 < f.time + f.duration) continue;
+      this.flights.splice(this.flights.indexOf(f), 1);
+      const b = f.ball, m = this.machines.find(m => m.room === f.room);
+      if (f.slot) f.slot.reserved = false;
+      if (m && this.intake(m, b, f.path?.to || null)) {
+        if (f.seat !== undefined && this.bench[f.seat] === b) this.bench[f.seat] = null;
+        delete b.seating;
+        continue;
+      }
+      // Unreachable: the slot was reserved at release. Kept as a safe fallback, never a gameplay miss.
+      if (f.queue !== undefined) this.queues[f.queue].push(b);
+    }
+  }
+
+  applyTaps() {
+    while (this.taps.length) {
+      const c = this.taps.shift();
+      if (c.queue !== undefined) {
+        const q = this.queues[c.queue];
+        if (!this.canTap(c.queue)) continue;
+        const b = q.shift();
+        b.from = c.queue;
+        this.started = true;
+        const seat = this.bench.findIndex(x => !x);
+        this.bench[seat] = b;
+        b.seating = { seat, time: this.time, queue: c.queue, duration: .45 };
+        this.waiting[seat] = false;
+      } else {
+        // Raw parked on the bench goes back to the end of its queue.
+        const b = this.bench[c.bench];
+        if (!this.isRaw(b) || this.flying(b)) continue;
+        if (b.seating && this.time + 1e-9 < b.seating.time + b.seating.duration) continue;
+        this.bench[c.bench] = null;
+        delete b.seating;
+        this.queues[b.from].push(b);
+        b.recycled = (b.recycled || 0) + 1;
+      }
+    }
   }
 
   seat(b) {
@@ -347,11 +440,11 @@ class Session {
   applyPours() {
     if (this.autoPour) this.bench.forEach((b, i) => {
       const landed = b && (!b.seating || this.time + 1e-9 >= b.seating.time + b.seating.duration);
-      if (landed && !this.waiting[i] && this.filler.item !== b) this.pours.push(i);
+      if (landed && !this.isRaw(b) && !this.waiting[i] && this.filler.item !== b && !this.flying(b)) this.pours.push(i);
     });
     while (this.pours.length) {
       const i = this.pours.shift();
-      if (!this.bench[i] || this.waiting[i] || this.filler.item === this.bench[i]) continue;
+      if (!this.bench[i] || this.isRaw(this.bench[i]) || this.waiting[i] || this.filler.item === this.bench[i] || this.flying(this.bench[i])) continue;
       this.waiting[i] = true;
       this.started = true;
     }
@@ -373,6 +466,6 @@ class Session {
 
 if (typeof module !== "undefined") {
   module.exports = {
-    REVIVE_TIME, REVIVES, Session, Machine, VALUES, point, HATCH, SHOP, RETURN, LEN, CAP, LOOP, PACK, WORK, STEP, FILL_MOVE, CART_HOME, CART_FILL, CART_RETURN, CART_PHASES, carriageMotion, PRODUCTS, LABEL, SYM, JAR
+    REVIVE_TIME, REVIVES, FLIGHT, Session, Machine, VALUES, point, HATCH, SHOP, RETURN, LEN, CAP, LOOP, PACK, WORK, STEP, FILL_MOVE, CART_HOME, CART_FILL, CART_RETURN, CART_PHASES, carriageMotion, PRODUCTS, LABEL, SYM, JAR
   };
 }

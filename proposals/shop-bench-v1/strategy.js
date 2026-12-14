@@ -12,6 +12,7 @@ function observe(s) {
     belt:s.belt.map(b=>({id:b.id,kind:b.kind})),
     bench:s.bench.map((b,i)=>b?{id:b.id,kind:b.kind,waiting:s.waiting[i],
       filling:s.filler.item===b,ready:!b.seating || s.time+1e-9>=b.seating.time+b.seating.duration}:null),
+    misses:(s.misses?.length||0)+(s.chutes?.length||0),
     machines:s.machines.map(m=>({id:m.id,room:m.room,product:m.product,need:[...m.need],
       wants:m.wants(),slots:m.slots.map(x=>({kind:x.kind,filled:x.filled})),
       processing:m.processing,output:!!m.out})),
@@ -93,6 +94,44 @@ function choose(v, strategy = 'value') {
   return {type:'launch', index:top.index};
 }
 
-return { observe, choose, ROUTE };
+// Рогатки (14.12.2026): ресурс із голови черги летить у вибрану кімнату. Кільце везе лише готові продукти на лавку.
+// Дії: {type:'fling', index:{source:{queue|bench}, room}} або {type:'pour', index}.
+function chooseSling(v, strategy = 'value') {
+  const seats = v.autoPour ? [] : v.bench.map((b,i)=>({b,i})).filter(({b})=>b&&b.ready&&!b.waiting&&!b.filling);
+  const late = v.timeLeft < 10;
+  for (const {b,i} of seats) {
+    if (strategy === 'pour' || late) continue;
+    const c = v.machines.filter(m => m.wants.includes(b.kind)).sort((x,y) => chainValue(v,y,b.kind) - chainValue(v,x,b.kind))[0];
+    if (!c) continue;
+    // Продукт, якого ще бракує до мінімуму, розливаємо, якщо його споживач мінімуму вже не потребує.
+    const need = (v.missing?.[b.kind] || 0) > 0;
+    const keep = need && !shortfall(v, c.product);
+    const better = chainValue(v, c, b.kind) > (v.values[b.kind] || 0) + (need ? 6 : 0);
+    if (!keep && better) return {type:'fling', index:{source:{bench:i}, room:c.room}};
+  }
+  const pour = seats[0];
+  if (pour) return {type:'pour', index:pour.i};
+  const front = v.queues.map((q,index)=>({index,kind:q[0]})).filter(x=>x.kind);
+  if (!front.length) return null;
+  const rot = Math.floor(v.time / 6) % 4, order = i => (i - rot + 4) % 4;
+  const scored = front.map(x => {
+    const ms = v.machines.filter(m => m.wants.includes(x.kind));
+    const m = strategy === 'value' ? ms.sort((a,b) => worth(v,b) - worth(v,a))[0] : ms[0];
+    return {...x, m, score: m ? worth(v, m) : -Infinity};
+  }).sort((a,b) => b.score - a.score || order(a.index) - order(b.index));
+  const top = scored[0];
+  if (top.m) return {type:'fling', index:{source:{queue:top.index}, room:top.m.room}};
+  // Нічого спереду не приймають: свідомий промах прокручує чергу, у якій далі лежить потрібне.
+  // Голову, яку скоро візьме зайнята машина, не прокручуємо: краще почекати.
+  const soon = k => v.machines.some(m => m.need.includes(k) && (m.processing || m.output || m.slots.some(x => x.kind === k && !x.filled)));
+  const digs = front.filter(x => !soon(x.kind));
+  if (!digs.length || v.misses >= 6) return null;
+  // Видно лише три ресурси черги: якщо потрібного не видно, прокручуємо черги по колу.
+  const dig = digs.find(x => v.queues[x.index].slice(1).some(k => v.machines.some(m => m.wants.includes(k)))) ||
+    digs[Math.floor(v.time / 2) % digs.length];
+  return {type:'fling', index:{source:{queue:dig.index}, room:'LR'}};
+}
+
+return { observe, choose, chooseSling, ROUTE };
 })();
 if (typeof module !== "undefined") module.exports = ShopStrategy;

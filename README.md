@@ -1,6 +1,6 @@
 # Cosmetic Workshop — прототип для гри
 
-Вебпрототип нового мальованого вигляду лавки: 20 рівнів, ручний розлив готового продукту.
+Вебпрототип мальованої лавки з рогатками: 20 рівнів, постріл сировиною в кімнати машин, ручний розлив готового продукту.
 
 - Грати: https://elinaklymovska.github.io/cosmetic-workshop-demo/
 - Автопоказ усіх рівнів: https://elinaklymovska.github.io/cosmetic-workshop-demo/proposals/shop-visual-prototype/prototype.html?demo=all

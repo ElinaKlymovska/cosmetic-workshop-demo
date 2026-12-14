@@ -9,7 +9,9 @@
   try {
     const [levels]=await Promise.all([fetch("../shop-bench-v1/levels.json",{cache:"no-store"}).then(r=>{if(!r.ok)throw new Error("Не вдалося завантажити рівні");return r.json();}),ShopScene.load()]);
     let storage;try{storage=window.localStorage;}catch{/* In-memory progress remains playable. */}
-    game=new ShopCampaign(levels,demoMode?null:storage);
+    // Рогатки (14.12.2026): ресурс із черги летить у вибрану кімнату; прогрес окремий від кампанії з кільцем.
+    game=new ShopCampaign(levels,demoMode?null:storage,{sling:true,Session:SlingSession,storageKey:ShopCampaign.key+".slingshots"});
+    cv.style.touchAction="none";$("board").style.touchAction="none";
     if(demoMode){
       game.completed=levels.length-1;game.load(levels.length-1);
       $("demo-tools").hidden=false;
@@ -25,9 +27,10 @@
     function select(i){if(game.load(i)){screen="";last=performance.now();draw();}}
     function start(){game.start();screen="";last=performance.now();draw();}
     function restart(){game.restart();screen="";last=performance.now();draw();}
-    function pause(){game.pause();screen="";draw();}
-    function showMap(){game.pause();screen="map";draw();}
-    // Tutorial hand and caption: first pass of levels 1–3 only.
+    const slingTargets=new Map();let aim=null,keyboardSource=null;
+    function pause(){aim=null;keyboardSource=null;game.pause();screen="";draw();}
+    function showMap(){aim=null;keyboardSource=null;game.pause();screen="map";draw();}
+    // Tutorial hand: first pass of levels 1–3 only.
     const coach=new ShopOnboarding.Coach(),rects=new Map();let coachSession=null;
     // Навчання процесу — на першому рівні, де рецепт однієї машини містить продукт іншої (рівень 3: настій у крем).
     const CHAIN_LEVEL=levels.findIndex(lv=>lv.machines.some(([,,need])=>need.some(k=>lv.machines.some(o=>o[3]===k))));
@@ -38,14 +41,16 @@
       return null;
     }
     let tourDone=false;
-    // Візуальне навчання рівнів 1–5 (tutorial.js): маршрут ресурсу, рецепт, варіння, вітрина, повне кільце, новий ланцюжок.
-    const tutor=new ShopTutorial.Director(levels,CHAIN_LEVEL);
     function command(action,index){
-      if(game.phase==="playing"&&!demoMode){
-        coach.act(action);
-        const ball=game.session.bench[index],chain=chainOf(game.session);
-        if((action==="return"||action==="pour")&&chain&&ball?.kind===chain.kind)tourDone=true;
-        if(action==="return"||action==="pour")tutor.act(action,ball);
+      if(game.phase!=="playing")return;
+      if(!demoMode){
+        const s=game.session,h=ShopOnboarding.slingHint(s,game.index,coach);
+        const seat=action==="pour"?index:action==="fling"?index.source.bench:undefined;
+        if(h?.type==="choice"&&seat===h.bench)coach.act("choice");
+        const miss=action==="fling"&&index.source.queue!==undefined&&!s.machines.find(m=>m.room===index.room)?.accepts(s.queues[index.source.queue][0]?.kind);
+        coach.act(miss?"miss":action);
+        const ball=seat===undefined?null:s.bench[seat],chain=chainOf(s);
+        if(chain&&ball?.kind===chain.kind)tourDone=true;
       }
       game.command(action,index);
     }
@@ -90,123 +95,75 @@
       const seat=s.bench.findIndex((b,i)=>b&&b.kind===chain.kind&&!s.waiting[i]&&s.filler.item!==b&&rects.has("pour-"+i)&&active.has("pour-"+i));
       if(seat<0)return false;
       const hint=ShopScene.recipeHints(s).find(h=>h.room===chain.consumer.room&&h.kind===chain.kind);
-      if(hint){mark(hint.box,null,8);mark(hint.arrow,`з кута: ${LABEL[chain.producer.id]}`,4,false);}
-      mark(rects.get("return-"+seat),"на кільце",8,false);
+      if(hint){mark(hint.box,null,8);mark(hint.arrow,`звідси: ${LABEL[chain.producer.id]}`,4,false);}
+      mark(rects.get("return-"+seat),`у кімнату: ${LABEL[chain.consumer.id]}`,8,false);
       mark(rects.get("pour-"+seat),"на вітрину",6,true);
       // Плашка лягає на хвости черг: там нічого не натискається, а машини й лавка лишаються видимими.
-      drawCaption(`${LABEL[chain.kind][0].toUpperCase()+LABEL[chain.kind].slice(1)} іде в рецепт «${LABEL[chain.consumer.product]}». Лійка — розлити на вітрину. Колба — назад на кільце, до машини «${LABEL[chain.consumer.id]}».`,{x:0,y:0,w:ShopScene.width,h:0},1410);
+      drawCaption(`${LABEL[chain.kind][0].toUpperCase()+LABEL[chain.kind].slice(1)} іде в рецепт «${LABEL[chain.consumer.product]}». Лійка — розлити на вітрину. Колбу можна відтягнути й вистрілити в кімнату «${LABEL[chain.consumer.id]}».`,{x:0,y:0,w:ShopScene.width,h:0},1410);
       return true;
     }
-    // Підписи навчання лежать на хвостах черг: там нічого не натискається, лавка й лійка лишаються відкритими.
-    const CAPTION_Y=1488,still=matchMedia("(prefers-reduced-motion: reduce)");
-    const center=b=>({x:b.x+b.w/2,y:b.y+b.h/2});
-    // Пунктир із «бігом» і стрілкою на кінці; темна підкладка, щоб жовтий читався на будь-якому тлі.
-    function dashed(points,color="#f2c318"){
-      if(points.length<2)return;
-      ctx.save();ctx.lineCap="round";ctx.lineJoin="round";
-      const line=()=>{ctx.beginPath();points.forEach((p,i)=>i?ctx.lineTo(p.x,p.y):ctx.moveTo(p.x,p.y));ctx.stroke();};
-      ctx.strokeStyle="#1d2838";ctx.lineWidth=11;ctx.globalAlpha=.55;line();
-      ctx.globalAlpha=1;ctx.strokeStyle=color;ctx.lineWidth=6;ctx.setLineDash([16,12]);
-      ctx.lineDashOffset=still.matches?0:-performance.now()/40;line();ctx.setLineDash([]);
-      const a=points[points.length-2],b=points[points.length-1],ang=Math.atan2(b.y-a.y,b.x-a.x);
-      ctx.translate(b.x,b.y);ctx.rotate(ang);ctx.fillStyle=color;ctx.strokeStyle="#1d2838";ctx.lineWidth=3;
-      ctx.beginPath();ctx.moveTo(4,0);ctx.lineTo(-16,-12);ctx.lineTo(-16,12);ctx.closePath();ctx.fill();ctx.stroke();
-      ctx.restore();
-    }
-    // Шлях кільцем від точки входу до порту машини (за напрямком руху) і далі до силуету.
-    function ringPoints(from,to){
-      const d=((to-from)%1+1)%1||1,n=Math.max(2,Math.ceil(d*80)),pts=[];
-      for(let k=0;k<=n;k++)pts.push(ShopScene.ring(from+d*k/n));
-      return pts;
-    }
-    function drawRoute(s,rt,withGhost=true){
-      const slot=ShopScene.slotBox(s,rt.machine,rt.slot),pts=ringPoints(rt.from,rt.to);
-      const end=center(slot),last=pts[pts.length-1];
-      // До силуету — коротка ланка, що зупиняється на його краю.
-      const len=Math.hypot(end.x-last.x,end.y-last.y),stop=Math.max(0,len-slot.w*.55);
-      pts.push({x:last.x+(end.x-last.x)*stop/len,y:last.y+(end.y-last.y)*stop/len});
-      dashed(pts);mark(slot,null,6);
-      if(!withGhost)return;
-      // Напівпрозорий «привид» ресурсу проходить шлях; при зменшеному русі стоїть біля силуету.
-      const u=still.matches?1:(performance.now()/1000/2.2)%1,i=Math.min(pts.length-1,Math.floor(u*(pts.length-1))),p=pts[i];
-      const sprite=ShopScene.sprite(rt.kind),b=ShopScene.fit({x:p.x-26,y:p.y-26,w:52,h:52},sprite);
-      ctx.save();ctx.globalAlpha=.6*(1-Math.max(0,u-.85)/.15);ctx.drawImage(sprite,b.x,b.y,b.w,b.h);ctx.restore();
-    }
-    // Від значка лійки до станції розливу й до лічильника вітрини: куди дівається баночка.
-    function drawShelfPath(s,kind,from){
-      const st=ShopScene.station,v=ShopScene.vitrineBox(s,kind);if(!v)return;
-      // Від лійки — правим краєм поля поза кільцем, щоб лінія не перетинала цехи.
-      const cx=st.x+st.w/2,edge=ShopScene.width-24,top=v.y+v.h+36;
-      dashed([from,{x:cx,y:st.y+16},{x:edge,y:st.y+16},{x:edge,y:top},{x:v.x+v.w/2,y:top},{x:v.x+v.w/2,y:v.y+v.h+8}]);
-      mark(v,null,4);
-    }
-    function pointer(r){
-      const t=performance.now()/1000,tap=still.matches?0:Math.abs(Math.sin(t*3.2)),cx=r.x+r.w/2;
-      ctx.save();ctx.translate(cx,r.y+r.h/2);
-      ctx.beginPath();ctx.arc(0,0,r.w*.5+10+tap*8,0,Math.PI*2);ctx.strokeStyle="#ffffffcc";ctx.lineWidth=6;ctx.stroke();
-      // Кінчик пальця торкається нижнього краю цілі: сама ціль (значок, ресурс) лишається видимою.
-      ctx.translate(0,r.h/2-6+tap*14);ctx.lineJoin="round";
+    // Рука: тягне ресурс від рогатки назад, поки не засвітиться потрібна кімната; на лійку — торкання.
+    function handAt(x,y,press){
+      ctx.save();ctx.translate(x,y+press*14);ctx.lineJoin="round";
       ctx.strokeStyle="#593821";ctx.lineWidth=5;ctx.fillStyle="#fff6e4";
-      ctx.beginPath();ctx.roundRect(-38,44,76,72,26);ctx.fill();ctx.stroke();   // palm
-      ctx.beginPath();ctx.roundRect(-14,0,28,86,14);ctx.fill();ctx.stroke();    // index finger
-      ctx.beginPath();ctx.roundRect(-33,48,66,64,22);ctx.fill();                 // hide the seam
+      ctx.beginPath();ctx.roundRect(-38,44,76,72,26);ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.roundRect(-14,0,28,86,14);ctx.fill();ctx.stroke();
+      ctx.beginPath();ctx.roundRect(-33,48,66,64,22);ctx.fill();
       ctx.restore();
-    }
-    // Один удар навчання з tutorial.js: рамка й лінія показують причину й наслідок, підпис — коротко.
-    function drawBeat(s,b){
-      if(b.id==="ring-full"){
-        const t=performance.now()/1000,pulse=still.matches?1:.5+.5*Math.sin(t*4);
-        ctx.save();ctx.strokeStyle="#f5a410";ctx.lineWidth=8;ctx.globalAlpha=.55+.45*pulse;
-        ctx.beginPath();ctx.roundRect(64-30,239-30,772+60,760+60,104);ctx.stroke();ctx.restore();
-        // Погоджена шкала заповнення кільця (view.js, нижня рама) — підказка обводить саме її.
-        mark({x:126,y:952,w:648,h:20},`${s.belt.length}/${CAP}`,6,false);
-        for(let i=0;i<4;i++){const r=rects.get("queue-"+i);if(r&&active.has("queue-"+i))mark(r,null,6);}
-      }else if(b.id==="recipe"){
-        const m=s.machines.find(x=>x.room===b.room);if(m)mark(ShopScene.recipeBox(s,m),"рецепт",10);
-      }else if(b.id==="cook"){
-        const m=s.machines.find(x=>x.room===b.room);if(m){mark(ShopScene.recipeBox(s,m),null,10);mark(ShopScene.barBox(m),`${m.remaining.toFixed(1)} с`,6);}
-      }else if(b.id==="vitrine"){
-        const v=ShopScene.vitrineBox(s,b.kind);if(v)mark(v,"+1",6);
-      }else if(b.id==="chain-consumer"){
-        const r=rects.get("return-"+b.seat);if(r)mark(r,"на кільце",8,false);
-        drawRoute(s,b.route);
-      }else if(b.id==="chain-quota"){
-        const r=rects.get("pour-"+b.seat);if(r){pointer(r);drawShelfPath(s,b.kind,center(r));}
-      }
-      drawCaption(b.text,null,CAPTION_Y);
     }
     function drawHand(){
-      if(demoMode||game.phase!=="playing"||game.completed>game.index)return;
-      const s=game.session,onboarding=ShopOnboarding.eligible(game.index,game.completed);
-      if(onboarding&&drawChainTour())return;
-      const beat=tutor.update(s,game.index);
-      if(beat){drawBeat(s,beat);return;}
-      if(!onboarding)return;
-      const h=ShopOnboarding.hint(s,game.index);if(!h||!coach.visibleFor(h.type))return;
-      if(h.type==="note"){
-        // Перша баночка рівня 1: шлях від лавки через лійку на вітрину.
-        const seat=s.bench.findIndex(Boolean);
-        if(seat>=0)drawShelfPath(s,s.bench[seat].kind,{x:84+592*[.15,.38,.61,.84][seat],y:1090});
-        drawCaption(h.text,null,CAPTION_Y);return;
-      }
-      const r=rects.get(({launch:"queue",return:"return",pour:"pour"})[h.type]+"-"+h.index);if(!r)return;
-      let text=h.text;
-      // Подача на рівнях 1–2: маршрут кільцем до силуету, який забере саме цей ресурс.
-      if(h.type==="launch"&&game.index<=1){
-        const kind=s.queues[h.index][0]?.kind,rt=kind&&ShopTutorial.route(s,kind,HATCH);
-        if(rt)drawRoute(s,rt);
-        text=ShopTutorial.launchText(s,rt,game.index);
-      }
-      if(h.type==="pour"&&s.bench[h.index])drawShelfPath(s,s.bench[h.index].kind,center(r));
-      pointer(r);
-      drawCaption(text,null,CAPTION_Y);
+      if(demoMode||game.phase!=="playing"||aim||keyboardSource||!ShopOnboarding.eligible(game.index,game.completed))return;
+      if(drawChainTour())return;
+      const s=game.session,h=ShopOnboarding.slingHint(s,game.index,coach);if(!h)return;
+      const t=performance.now()/1000;
+      if(h.type==="pour"){const r=rects.get("pour-"+h.bench);if(r)handAt(r.x+r.w/2,r.y+r.h*.55,Math.abs(Math.sin(t*3.2)));return;}
+      const id=h.queue===undefined?"return-"+h.bench:"queue-"+h.queue,target=slingTargets.get(id);
+      if(!target||!active.has(id))return;
+      // Положення пальця, за якого рогатка вибирає потрібну кімнату (обернене до slingAim).
+      const anchor=target.anchor,goal=ShopScene.roomCentre(h.room),k=4.2;
+      const dx=(goal.x-anchor.x)/k,dy=(goal.y-anchor.y)/k;
+      const u=Math.min(1,(t%2)/1.3),e=u*u*(3-2*u),pointer={x:anchor.x-dx*e,y:anchor.y-dy*e};
+      const kind=(h.queue===undefined?s.bench[h.bench]:s.queues[h.queue][0])?.kind;
+      if(u>.6)ShopScene.drawSling(ctx,s,{...target.source,kind,anchor,pointer});
+      handAt(pointer.x,pointer.y-10,0);
     }
-    function hit(id,label,r,act,disabled){
-      active.add(id);rects.set(id,r);let b=buttons.get(id);
+    // Джерело пострілу (рогатка черги або посудина на лавці): палець тягне його назад; клавіатура — вибір кімнати кнопками.
+    function hit(id,label,r,act,disabled,source,keyboardOnly=false){
+      active.add(id);rects.set(id,r);
+      if(source){
+        const anchor=source.queue!==undefined?{x:ShopScene.laneX(source.queue),y:ShopScene.CRADLE}:{x:r.x+r.w/2,y:r.y+r.h/2};
+        slingTargets.set(id,{r,source,anchor,disabled:!!disabled||game.phase!=="playing"});
+        act=()=>selectKeyboardSource(id);
+      }
+      let b=buttons.get(id);
       if(!b){b=document.createElement("button");b.className="hit";buttons.set(id,b);controls.append(b);}
+      b.classList.toggle("keyboard-hit",!!source||keyboardOnly);
       b.hidden=false;b.disabled=!!disabled||game.phase!=="playing";
       b.setAttribute("aria-label",label);b.onclick=act;
+      if(source)b.setAttribute("aria-pressed",String(keyboardSource?.id===id));
       b.style.left=`${r.x/9}%`;b.style.top=`${r.y/ShopScene.height*100}%`;b.style.width=`${r.w/9}%`;b.style.height=`${r.h/ShopScene.height*100}%`;
+    }
+    const sourceBall=(s,source)=>source.queue===undefined?s.bench[source.bench]:s.queues[source.queue][0];
+    function selectKeyboardSource(id){
+      const t=slingTargets.get(id);
+      if(!t||t.disabled||!overlay.hidden)return;
+      keyboardSource={id,ball:sourceBall(game.session,t.source)};aim=null;draw();
+      buttons.get([...active].find(key=>key.startsWith("keyboard-")))?.focus();
+    }
+    function drawKeyboardTargets(s){
+      const t=slingTargets.get(keyboardSource?.id);
+      if(!t||t.disabled||sourceBall(s,t.source)!==keyboardSource.ball){keyboardSource=null;return;}
+      const fromQueue=t.source.queue!==undefined,ball=keyboardSource.ball;
+      for(const id of ["UL","UR","LL","LR"]){
+        const m=s.machines.find(x=>x.room===id),takes=!!m?.accepts(ball.kind);
+        if(!fromQueue&&!takes)continue;
+        const r=ShopScene.room(id);
+        ctx.save();ctx.lineWidth=7;ctx.strokeStyle=takes?"#fff3a0":"#e9603f";ctx.setLineDash([14,10]);ctx.beginPath();ctx.roundRect(r.x,r.y,r.w,r.h,34);ctx.stroke();ctx.restore();
+        hit(`keyboard-${id}`,`${takes?"Вистрілити":"Промах"}: ${LABEL[m?.id]||id}`,r,()=>{
+          const source=t.source,id0=keyboardSource.id;keyboardSource=null;buttons.get(id0)?.focus();
+          command("fling",{source,room:id,path:{from:t.anchor,to:ShopScene.roomCentre(id)}});
+        },false,null,true);
+      }
     }
     for(const parent of [$("levels"),$("dialog-levels")])levels.forEach((lv,i)=>{
       const b=document.createElement("button");b.onclick=()=>select(i);parent.append(b);levelButtons.push({b,i,lv});
@@ -215,15 +172,32 @@
       const b=$(id);b.textContent=text;b.onclick=action;b.hidden=hidden;
     }
     // Картка цілей: що зробити (продукти й кількість), за що зірки, а на рівні з першим ланцюжком — навчання процесу.
+    // Рівень 1 — лише картинки й числа: час, продукти мінімуму, пороги зірок, цінність продуктів.
+    const pictorialGoals=i=>i===0;
+    const clockText=t=>`${String(Math.floor(t/60)).padStart(2,"0")}:${String(Math.round(t%60)).padStart(2,"0")}`;
     function renderGoals(s,lv,i){
       const box=$("dialog-goals"),bonus=lv.bonus||[];box.textContent="";
       const add=(tag,cls,text,parent=box)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!==undefined)el.textContent=text;parent.append(el);return el;};
-      add("p","goals-title",`Ціль зміни: за ${s.shift} с зробіть`);
+      const icon=(name,alt,parent)=>{const img=document.createElement("img");img.src=ShopScene.asset(name);img.alt=alt;parent.append(img);return img;};
+      const FILE={Infusion:"infusion",Cream:"cream",Powder:"powder",Gel:"gel",Lotion:"lotion",Scrub:"scrub"};
+      const pictorial=pictorialGoals(i);
+      if(pictorial){
+        const time=add("p","goals-title goal-time");time.setAttribute("aria-label",`Час зміни ${s.shift} с`);
+        icon("clock","",time);add("b","",clockText(s.shift),time);
+      }else add("p","goals-title",`Ціль зміни: за ${s.shift} с зробіть`);
       const row=add("div","goal-row");
       for(const [kind,n] of Object.entries(s.quota)){
-        const item=add("div","goal-item",undefined,row),img=document.createElement("img");
-        img.src=`assets/${({Infusion:"infusion",Cream:"cream",Powder:"powder",Gel:"gel",Lotion:"lotion",Scrub:"scrub"})[kind]}.png`;img.alt=LABEL[kind];item.append(img);
-        add("b","",`×${n}`,item);add("span","",LABEL[kind],item);
+        const item=add("div","goal-item",undefined,row);
+        icon(FILE[kind],LABEL[kind],item);
+        add("b","",`×${n}`,item);if(!pictorial)add("span","",LABEL[kind],item);
+      }
+      if(pictorial){
+        const stars=add("div","goal-row goal-star-row");stars.setAttribute("aria-label","Зірки за цінність вітрини");
+        add("span","goal-star","★",stars);
+        bonus.slice(0,2).forEach((v,j)=>{const t=add("span","goal-star",undefined,stars);add("span","",j?"★★★":"★★",t);add("b","",String(v),t);});
+        const values=add("div","goal-row goal-value-row");values.setAttribute("aria-label","Цінність продуктів");
+        for(const k of ShopScene.levelProducts(s)){const v=add("span","goal-value",undefined,values);icon(FILE[k],LABEL[k],v);add("b","",String(s.values[k]),v);}
+        return;
       }
       const stars=add("ul","goal-stars");
       add("li","",`★ виконати мінімум — рівень пройдено`,stars);
@@ -235,11 +209,11 @@
         const k=LABEL[chain.kind],c=LABEL[chain.consumer.product];
         add("p","goals-title",`Новий крок: ${k} у рецепті`);
         const how=add("ul","goal-how goal-steps");
-        const step=(icon,text)=>{const li=add("li","",undefined,how);if(icon){const img=document.createElement("img");img.src=`assets/${icon}.png`;img.alt="";li.append(img);}else add("span","goal-icon","↺",li);add("span","",text,li);};
+        const step=(icon,text)=>{const li=add("li","",undefined,how);if(icon){const img=document.createElement("img");img.src=ShopScene.asset(icon);img.alt="";li.append(img);}else add("span","goal-icon","↺",li);add("span","",text,li);};
         const file={Infusion:"infusion",Cream:"cream",Powder:"powder",Gel:"gel",Lotion:"lotion",Scrub:"scrub"};
-        step(file[chain.kind],`${k[0].toUpperCase()+k.slice(1)} тепер у рецепті «${c}»: його силует стоїть у машині «${LABEL[chain.consumer.id]}». Крейдяна стрілка біля силуету вказує кут, звідки він береться, — ${CORNER[chain.producer.room]}, машина «${LABEL[chain.producer.id]}».`);
+        step(file[chain.kind],`${k[0].toUpperCase()+k.slice(1)} тепер у рецепті «${c}»: його силует стоїть у машині «${LABEL[chain.consumer.id]}». Значок біля силуету показує, звідки він береться, — ${CORNER[chain.producer.room]} кут, машина «${LABEL[chain.producer.id]}».`);
         step("funnel",`Готовий ${k} стає на лавку. Перший шлях — значок лійки: розлити в баночку на вітрину.`);
-        step(null,`Другий шлях — торкнутися самої колби: вона повернеться на кільце й поїде до машини «${LABEL[chain.consumer.id]}» на ${c}.`);
+        step(null,`Другий шлях — відтягнути саму колбу, як ресурс у рогатці, і вистрілити в кімнату «${LABEL[chain.consumer.id]}» на ${c}.`);
       }
     }
     function dialog(){
@@ -254,6 +228,8 @@
       if(wasHidden)focusBeforeDialog=document.activeElement;
       $("dialog-levels").hidden=state!=="map";
       $("dialog-goal").hidden=true;$("dialog-goals").hidden=state!=="ready";
+      const pictorial=state==="ready"&&pictorialGoals(i);
+      $("dialog-copy").hidden=pictorial;$("save-note").hidden=pictorial;
       $("dialog-guide").hidden=state!=="paused";
       $("dialog-map").hidden=state==="map"||demoMode;
       $("dialog-kicker").textContent=`COSMETIC WORKSHOP · ${i+1} / ${levels.length}`;
@@ -261,10 +237,10 @@
       const quota=Object.entries(s.quota).map(([k,n])=>`${LABEL[k]} ${n}`).join(", ");
       $("dialog-goal").textContent=`Мінімум за ${s.shift} с: ${quota} — це перша зірка. Можна більше: за цінність ${bonus.join(" і ")} — друга й третя. ${ShopScene.levelProducts(s).map((k,j)=>{const t=`${LABEL[k]} ${s.values[k]}`;return j?t:t[0].toUpperCase()+t.slice(1);}).join(" · ")}.`;
       renderGoals(s,levels[i],i);
-      $("dialog-guide").textContent=s.autoPour?"Ресурс у черзі → кільце. Готові баночки на лавці стають на вітрину самі. Час зміни почнеться з першого ресурсу.":"Ресурс у черзі → кільце. Посудина на лавці → назад на кільце, наприклад настій для крему. Значок лійки → баночка на вітрину. Час зміни почнеться з першого ресурсу.";
+      $("dialog-guide").textContent="Відтягніть ресурс у рогатці вниз і відпустіть — він полетить у підсвічену кімнату. Не та кімната — промах: ресурс повернеться кільцем і жолобом у кінець своєї черги. Готові продукти кільце везе на лавку."+(s.autoPour?" Тут баночки стають на вітрину самі.":" Значок лійки — на вітрину; посудину теж можна вистрілити в кімнату, якій вона потрібна.");
       if(state==="ready"){
         $("dialog-title").textContent=levels[i].title;
-        $("dialog-copy").textContent=levels[i].hint;
+        $("dialog-copy").textContent=levels[i].slingshotHint||levels[i].hint;   // рогатки: окремий текст без кільця
         setAction("dialog-primary",demoMode&&autoplay?"Дивитися роботу":"Грати",start);
         setAction("dialog-secondary","",null,true);
       }else if(state==="paused"){
@@ -284,7 +260,7 @@
         const lost=s.lost;
         $("dialog-kicker").textContent=lost&&s.nearMiss?"МАЙЖЕ ВИЙШЛО!":$("dialog-kicker").textContent;
         $("dialog-title").textContent=passed?`Зміну закрито · ${"★".repeat(stars)}${"☆".repeat(3-stars)}`:"Зміна не вдалася";
-        $("dialog-copy").textContent=passed?(final?"Усі зміни пройдено. Готові баночки чекають на клієнтів.":`Рівень «${levels[i].title}» пройдено. Наступний уже відкритий.`):`Не вистачило: ${lacking}.${s.nearMiss?" Зовсім трохи!":""} Раніше запускайте потрібні цехи; настій можна повернути на кільце для крему.`;
+        $("dialog-copy").textContent=passed?(final?"Усі зміни пройдено. Готові баночки чекають на клієнтів.":`Рівень «${levels[i].title}» пройдено. Наступний уже відкритий.`):`Не вистачило: ${lacking}.${s.nearMiss?" Зовсім трохи!":""} Раніше стріляйте в потрібні цехи; настій можна вистрілити з лавки в кімнату крему.`;
         $("dialog-goal").hidden=false;
         $("dialog-goal").textContent=`Цінність ${s.value} · баночок ${s.vitrine.length}${counts.length?": "+counts.map(([k,n])=>`${LABEL[k]} ×${n}`).join(", "):""} · найкраще ${game.best[i]}`;
         const toClients=()=>{$("dialog-copy").textContent="Розподіл баночок по клієнтах — наступний етап гри, він ще в розробці.";};
@@ -315,9 +291,15 @@
         $("demo-status").textContent=autoplay?"Автопоказ · чотири цехи працюють разом":"Ви керуєте · чотири цехи";
         $("demo-control").textContent=autoplay?"Грати самостійно":"Увімкнути автопоказ";
       }
-      if(coachSession!==s){coachSession=s;coach.reset();tutor.reset();tourDone=false;}
+      if(coachSession!==s){coachSession=s;coach.reset();tourDone=false;}
       // Guide: level 1 starts straight into action, no intro screen.
-      ShopScene.drawBackground(ctx,sceneryFor(s));active=new Set();ShopScene.render(ctx,s,hit,command);drawHand();
+      if(aim&&sourceBall(s,aim)!==aim.ball)aim=null;
+      const shot=aim&&ShopScene.slingAim(s,aim);
+      ShopScene.drawBackground(ctx,sceneryFor(s));active=new Set();slingTargets.clear();
+      ShopScene.render(ctx,s,hit,command,aim&&{...aim,band:shot.band});
+      if(aim)ShopScene.drawSling(ctx,s,aim);
+      if(keyboardSource)drawKeyboardTargets(s);
+      drawHand();
       for(const [id,b]of buttons)if(!active.has(id))b.hidden=true;
       $("title").textContent=`${i+1}. ${levels[i].title}`;
       $("previous").disabled=i===0;$("next").disabled=i+1>=game.unlocked;
@@ -328,16 +310,8 @@
         b.setAttribute("aria-label",`Рівень ${j+1}: ${lv.title}${locked?", закрито":done?", пройдено":""}`);
         b.setAttribute("aria-pressed",String(j===i));
       }
-      const progress=`Рівень ${i+1} із ${levels.length} · вітрина ${s.vitrine.length} · цінність ${s.value} · кільце ${s.belt.length}/${CAP}`;
+      const progress=`Рівень ${i+1} із ${levels.length} · вітрина ${s.vitrine.length} · цінність ${s.value} · на кільці ${s.belt.length}/${CAP} · повертаються ${s.misses.length+s.chutes.length}`;
       if($("progress").textContent!==progress)$("progress").textContent=progress;
-      let hint="Натискайте ресурси в чергах і вирішуйте, які продукти зробити за зміну.";
-      if(s.filler.transferRemaining>0)hint="Каретка доставляє продукт до лійки. Наступну посудину можна поставити в чергу.";
-      else if(s.filler.item)hint="Розливаємо на вітрину. Наступну посудину можна поставити в чергу до лійки.";
-      else if(s.bench.some(Boolean)&&s.autoPour)hint="Навчальна зміна: готові баночки стають на вітрину самі.";
-      else if(s.bench.some(Boolean))hint="Значок лійки — на вітрину. Натискання на посудину — повернути на кільце, наприклад настій для крему.";
-      else if(s.belt.length>=CAP)hint="Кільце заповнене. Зачекайте, доки машина забере ресурс.";
-      else if(s.machines.some(m=>m.processing))hint="Машина готує продукт. Після кола він зупиниться на лавці.";
-      $("hint").textContent=hint;
       const status=`${game.phase==="paused"?"Пауза":s.result==="finished"?(s.lost?"Зміна не вдалася":"Зміну закрито"):game.phase==="ready"?"Готові до старту":"Граємо"}. Цінність ${s.value}, залишок ${Math.ceil(s.timeLeft)} с.`;
       if($("status").textContent!==status)$("status").textContent=status;
       dialog();
@@ -357,8 +331,41 @@
         e.preventDefault();if(screen==="map"){screen="";draw();}else if(game.phase==="playing")pause();else if(game.phase==="paused")start();return;
       }
       if(e.key.toLowerCase()==="r"&&overlay.hidden){e.preventDefault();restart();return;}
-      if(e.key>="1"&&e.key<="4"&&overlay.hidden){command("launch",+e.key-1);e.preventDefault();}
+      if(e.key>="1"&&e.key<="4"&&overlay.hidden&&game.phase==="playing"){selectKeyboardSource(`queue-${+e.key-1}`);e.preventDefault();}
     });
+    // Жест рогатки: натиснути на ресурс у рогатці (чи посудину на лавці), відтягнути вниз, відпустити.
+    const board=$("board");
+    const boardPoint=e=>{const b=cv.getBoundingClientRect();return {x:(e.clientX-b.left)*ShopScene.width/b.width,y:(e.clientY-b.top)*ShopScene.height/b.height};};
+    board.addEventListener("pointerdown",e=>{
+      if(game.phase!=="playing"||!overlay.hidden||aim||e.button!==0||!e.isPrimary||demoMode&&autoplay)return;
+      const p=boardPoint(e);
+      for(const t of slingTargets.values()){
+        const r=t.r,pad=18;
+        if(t.disabled||p.x<r.x-pad||p.x>r.x+r.w+pad||p.y<r.y-pad||p.y>r.y+r.h+pad)continue;
+        keyboardSource=null;
+        aim={...t.source,ball:sourceBall(game.session,t.source),anchor:t.anchor,pointer:t.anchor,start:p,pointerId:e.pointerId};
+        aim.offset={x:p.x-t.anchor.x,y:p.y-t.anchor.y};
+        try{board.setPointerCapture(e.pointerId);}catch{/* Synthetic or finished pointer: plain events still arrive. */}
+        e.preventDefault();draw();return;
+      }
+    },{capture:true});
+    board.addEventListener("pointermove",e=>{
+      if(!aim||e.pointerId!==aim.pointerId)return;
+      const p=boardPoint(e);aim.pointer={x:p.x-aim.offset.x,y:p.y-aim.offset.y};e.preventDefault();
+    });
+    const release=(e,cancel)=>{
+      if(!aim||e.pointerId!==aim.pointerId)return;
+      const a=aim;aim=null;
+      if(cancel||game.phase!=="playing")return;
+      const p=boardPoint(e);a.pointer={x:p.x-a.offset.x,y:p.y-a.offset.y};
+      const shot=ShopScene.slingAim(game.session,a);
+      if(!shot.ready)return;   // короткий відтяг або вгору — постріл скасовано
+      const source=a.queue!==undefined?{queue:a.queue}:{bench:a.bench};
+      command("fling",{source,room:shot.room,path:{from:shot.from,to:shot.to}});
+    };
+    board.addEventListener("pointerup",e=>release(e,false));
+    board.addEventListener("pointercancel",e=>release(e,true));
+    board.addEventListener("lostpointercapture",e=>release(e,true));
     document.addEventListener("visibilitychange",()=>{last=performance.now();if(document.hidden&&game.phase==="playing")pause();});
     window.addEventListener("blur",()=>{if(game.phase==="playing")pause();});
     draw();

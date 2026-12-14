@@ -3,14 +3,18 @@ const ShopSessionType = typeof module !== "undefined" ? require("./engine.js").S
 class ShopCampaign {
   static key = "CosmeticWorkshop.WebShopProgress.v1";
 
-  constructor(levels, storage) {
+  constructor(levels, storage, options = {}) {
     this.levels = levels;
+    this.options = options;
+    // The slingshot proposal keeps its own progress so the approved campaign is untouched.
+    // Slingshots (14.12.2026) pass their own Session subclass and keep their own progress too.
+    this.key = options.storageKey || (options.sling ? ShopCampaign.key + ".sling" : ShopCampaign.key);
     this.storage = storage;
     this.completed = 0;
     this.best = levels.map(() => 0);
     this.storageAvailable = !!storage;
     try {
-      const saved = JSON.parse(storage?.getItem(ShopCampaign.key) || "null");
+      const saved = JSON.parse(storage?.getItem(this.key) || "null");
       if (saved?.version === 1 && Number.isInteger(saved.completed) && saved.completed >= 0 && saved.completed <= levels.length)
         this.completed = saved.completed;
       if (saved?.version === 1 && Array.isArray(saved.best))
@@ -29,7 +33,7 @@ class ShopCampaign {
   load(index) {
     if (!Number.isInteger(index) || index < 0 || index >= this.unlocked) return false;
     this.index = index;
-    this.session = new ShopSessionType(this.levels[index]);
+    this.session = new (this.options.Session || ShopSessionType)(this.levels[index], this.options);
     this.phase = "ready";
     return true;
   }
@@ -50,6 +54,8 @@ class ShopCampaign {
     if (action === "launch") this.session.request(index);
     else if (action === "return") this.session.returnToBelt(index);
     else if (action === "pour") this.session.pour(index);
+    else if (action === "fling") this.session.fling(index.source, index.room, index.path);
+    else if (action === "tap") this.session.tap(index);
   }
 
   advance(seconds) {
@@ -61,7 +67,7 @@ class ShopCampaign {
     if (this.passed && this.completed === this.index) this.completed++;
     try {
       if (this.storage) {
-        this.storage.setItem(ShopCampaign.key, JSON.stringify({ version: 1, completed: this.completed, best: this.best }));
+        this.storage.setItem(this.key, JSON.stringify({ version: 1, completed: this.completed, best: this.best }));
         this.storageAvailable = true;
       }
     } catch { this.storageAvailable = false; }
