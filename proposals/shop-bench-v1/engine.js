@@ -47,9 +47,9 @@ const SYM = { "Р": "Chamomile", "В": "Water", "О": "Oil", "Т": "Wax", "Л": 
 const JAR = { "н": "Infusion", "к": "Cream", "п": "Powder", "г": "Gel", "л": "Lotion", "с": "Scrub" };
 const PRODUCTS = ["Infusion", "Cream", "Powder", "Gel", "Lotion", "Scrub"];
 const LABEL = {
-  Chamomile: "ромашка", Water: "вода", Oil: "олійка", Wax: "віск", Lavender: "лаванда", Aloe: "алое", Honey: "мед", Salt: "сіль",
-  Infusion: "настій", Cream: "крем", Powder: "пудра", Gel: "гель", Lotion: "лосьйон", Scrub: "скраб",
-  Heating: "нагрів", Mixer: "змішувач", Mill: "млин", Cooling: "охолодження", Emulsifier: "емульгатор"
+  Chamomile: "chamomile", Water: "water", Oil: "oil", Wax: "wax", Lavender: "lavender", Aloe: "aloe", Honey: "honey", Salt: "salt",
+  Infusion: "infusion", Cream: "cream", Powder: "powder", Gel: "gel", Lotion: "lotion", Scrub: "scrub",
+  Heating: "heating", Mixer: "mixer", Mill: "mill", Cooling: "cooling", Emulsifier: "emulsifier"
 };
 
 const ROOM_PORTS = {

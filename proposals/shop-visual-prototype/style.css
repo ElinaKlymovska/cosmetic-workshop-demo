@@ -21,7 +21,6 @@ h1.won{color:#1f5a1a}h1.left{color:#8a2a14}
 .panel p{font-size:3.6cqw;line-height:1.45;margin:0 0 4cqw}
 .panel .kicker{font-size:2.5cqw}
 .panel .goal{font-weight:700;color:#1f5a1a;background:#e3f2cf;padding:3cqw;border-radius:1.5cqw}
-.panel .guide{font-size:3.1cqw;color:#7a593e}
 .panel button{display:block;width:100%;min-height:10cqw;border-radius:1.4cqw;font-size:3.6cqw;padding:2.5cqw 3cqw;margin:2cqw 0}
 .panel .primary{background:#7fd957;color:#1d2838}.panel .secondary{background:#fff0c0;color:#1d2838}
 .panel .text-button{background:transparent;color:#7a593e;text-decoration:underline}
@@ -38,27 +37,7 @@ h1.won{color:#1f5a1a}h1.left{color:#8a2a14}
 /* Прототип нового вигляду: службовий рядок прихований візуально, але лишається для читачів екрана. */
 .progress{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 
-.goals{background:#e8f3d8;border:3px solid #1d2838;border-radius:2cqw;padding:3cqw;margin:0 0 3cqw;text-align:left}
-.goals p,.goals ul,.goals ol{margin:0 0 2cqw}.goals-title{font-weight:800;text-align:center;font-size:3.6cqw}
-.goal-row{display:flex;justify-content:center;gap:3cqw;flex-wrap:wrap;margin-bottom:2.5cqw}
-.goal-item{display:flex;flex-direction:column;align-items:center;min-width:14cqw}
-.goal-item img{height:12cqw;width:auto}.goal-item b{font-size:5cqw}.goal-item span{font-size:2.6cqw}
-.goal-stars{list-style:none;padding:0;font-size:3.2cqw;line-height:1.5}
-.goal-values{font-size:2.8cqw!important;color:#41546b}
-.goal-how{padding-left:5cqw;font-size:3cqw;line-height:1.4}.goal-how li{margin-bottom:1cqw}
 
-.panel:has(.goals:not([hidden])){padding:4cqw}
-.panel:has(.goals:not([hidden])) h2{font-size:5cqw;margin-bottom:2cqw}
-.panel:has(.goals:not([hidden])) p{margin-bottom:2cqw}
-.panel:has(.goals:not([hidden])) .kicker{margin-bottom:1.5cqw}
-.panel:has(.goals:not([hidden])) button{min-height:8cqw;margin:1.2cqw 0}
-.goal-steps{list-style:none;padding:0}
-.goal-time{display:flex;align-items:center;justify-content:center;gap:2cqw}.goal-time img{height:8cqw;width:auto}.goal-time b{font-size:6cqw}
-.goal-star-row{align-items:baseline;gap:5cqw}.goal-star{color:#d9a400;font-size:5cqw;-webkit-text-stroke:1px #1d2838}.goal-star b{color:#1d2838;-webkit-text-stroke:0;margin-left:1.2cqw}
-.goal-value-row{gap:4cqw;margin-bottom:0}.goal-value{display:flex;align-items:center;gap:1cqw}.goal-value img{height:7cqw;width:auto}.goal-value b{font-size:4cqw}
-.goal-steps li{display:flex;align-items:center;gap:2.5cqw;margin-bottom:1.6cqw}
-.goal-steps img,.goal-steps .goal-icon{flex:none;width:9cqw;height:9cqw;object-fit:contain}
-.goal-steps .goal-icon{display:grid;place-items:center;font-size:6cqw;font-weight:800;background:#f2c318;border:3px solid #1d2838;border-radius:50%;width:8cqw;height:8cqw}
 
 /* Рогатки: джерела пострілу ловить жест на полі; кнопки лишаються для клавіатури й читачів екрана. */
 #controls .hit{border:0}

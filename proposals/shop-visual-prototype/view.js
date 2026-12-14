@@ -111,7 +111,7 @@ const ShopScene = (() => {
   async function load(){
     const names=[...new Set([...Object.values(materials),"carriage","funnel","jar","clock","star"])];
     await Promise.all(names.map(name=>new Promise((resolve,reject)=>{
-      const img=new Image();img.onload=()=>{sprites[name]=name==="oil"?oilBubbles(img):img;resolve();};img.onerror=()=>reject(new Error(`Не вдалося завантажити ${name}`));
+      const img=new Image();img.onload=()=>{sprites[name]=name==="oil"?oilBubbles(img):img;resolve();};img.onerror=()=>reject(new Error(`Could not load ${name}`));
       img.src=asset(name);
     })));
   }
@@ -306,7 +306,7 @@ const ShopScene = (() => {
       const ball=q[0];if(!ball)return;
       const r=stand(ctx,materials[ball.kind],queue(i,0),aimed?0:1);
       if(aimed)stand(ctx,materials[ball.kind],box(band.x-42,band.y-70,84,88));
-      hit(`queue-${i}`,`Рогатка ${i+1}: ${LABEL[ball.kind]}`,box(cx-50,FORK_TOP,100,FORK_BASE-FORK_TOP),()=>command("launch",i),!s.canShoot(i),{queue:i,kind:ball.kind});
+      hit(`queue-${i}`,`Slingshot ${i+1}: ${LABEL[ball.kind]}`,box(cx-50,FORK_TOP,100,FORK_BASE-FORK_TOP),()=>command("launch",i),!s.canShoot(i),{queue:i,kind:ball.kind});
       void r;
     });
     s.bench.forEach((ball,i)=>{
@@ -319,13 +319,13 @@ const ShopScene = (() => {
       const away=s.flying?.(ball)||aim?.bench===i;
       image(ctx,name,at,away?.25:s.waiting[i]?.72:1);
       if(progress<1||s.autoPour||away)return;
-      hit(`return-${i}`,`Посудина на лавці: ${LABEL[ball.kind]}, місце ${i+1}`,r,()=>{},s.waiting[i]||s.result!=="playing",{bench:i,kind:ball.kind});
+      hit(`return-${i}`,`Bench vessel: ${LABEL[ball.kind]}, seat ${i+1}`,r,()=>{},s.waiting[i]||s.result!=="playing",{bench:i,kind:ball.kind});
       const c={x:p.x+44,y:p.y-74},size=48,off=s.waiting[i]||s.result!=="playing";
       ctx.save();ctx.globalAlpha=off?.5:1;
       ctx.fillStyle=NAVY;ctx.beginPath();ctx.arc(c.x,c.y,size/2+3,0,Math.PI*2);ctx.fill();
       ctx.fillStyle="#f2c318";ctx.beginPath();ctx.arc(c.x,c.y,size/2-1,0,Math.PI*2);ctx.fill();
       image(ctx,"funnel",fit(box(c.x-15,c.y-15,30,30),sprites.funnel));ctx.restore();
-      hit(`pour-${i}`,`Розлити: ${LABEL[ball.kind]}, місце ${i+1}`,box(c.x-size/2,c.y-size/2,size,size),()=>command("pour",i),off);
+      hit(`pour-${i}`,`Pour: ${LABEL[ball.kind]}, seat ${i+1}`,box(c.x-size/2,c.y-size/2,size,size),()=>command("pour",i),off);
     });
     const cm=f.item&&f.transferRemaining>0?carriageMotion(f):null;
     const cartPosition=reducedMotion.matches?(cm?(cm.picked?CART_FILL:f.from):CART_HOME):(s.carriage?.position??CART_HOME);
