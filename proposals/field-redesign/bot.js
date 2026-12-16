@@ -10,7 +10,7 @@ const FieldBot = (() => {
       prod: s.prod.map(b => b.kind),
       prodFull: s.prodLoad >= 3,
       flying: s.flights.length,
-      returning: s.flights.filter(f => f.kind === "miss" || f.kind === "back").length,
+      returning: s.flights.filter(f => f.kind === "back").length,
       machines: s.machines.map(m => ({ index: m.index, product: m.product, need: [...m.need], wants: m.wants(),
         slots: m.slots.map(x => ({ kind: x.kind, filled: x.filled || x.reserved })), processing: m.processing, output: !!m.out })),
     };
@@ -31,7 +31,7 @@ const FieldBot = (() => {
     return value / Math.max(1, empty(m));
   }
 
-  // {source:{queue|prod}, target:{room|shelf}, type:"shot"|"miss"|"shelf"|"chain"} або null (чекати).
+  // {source:{queue|prod}, target:{room|shelf|back}, type:"shot"|"skip"|"shelf"|"chain"} або null (чекати).
   function choose(v, strategy = "value") {
     const head = v.prod[0];
     if (head) {
@@ -64,22 +64,22 @@ const FieldBot = (() => {
     }).sort((a, b) => b.score - a.score || order(a.index) - order(b.index));
     const top = scored[0];
     if (top.m) return { source: { queue: top.index }, target: { room: top.m.index }, type: "shot" };
-    return missMove(v);
+    return skipMove(v);
   }
 
-  // Глухий кут: жодну голову черги не беруть. Свідомий промах прокручує чергу, у якій далі видно потрібне.
+  // Глухий кут: жодну голову черги не беруть. Відкладання в кінець прокручує чергу, у якій далі видно потрібне.
   // Голову, яку скоро візьме зайнята кімната, не чіпаємо; поки щось повертається — чекаємо.
-  function missMove(v) {
+  function skipMove(v) {
     if (v.returning) return null;
     const front = v.queues.map((q, index) => ({ index, kind: q[0] })).filter(x => x.kind);
     const wanted = k => v.machines.some(m => m.wants.includes(k));
     if (!front.length || front.some(x => wanted(x.kind))) return null;
     const soon = k => v.machines.some(m => m.need.includes(k) && (m.processing || m.output));
-    // Черга з одного предмета після промаху не зміниться: її не прокручуємо.
+    // Черга з одного предмета від відкладання не зміниться: її не прокручуємо.
     const digs = front.filter(x => !soon(x.kind) && v.queues[x.index].length > 1);
     if (!digs.length) return null;
     const dig = digs.find(x => v.queues[x.index].slice(1).some(wanted)) || digs[Math.floor(v.time / 2) % digs.length];
-    return { source: { queue: dig.index }, target: { room: v.machines[0].index }, type: "miss" };
+    return { source: { queue: dig.index }, target: { back: true }, type: "skip" };
   }
 
   // Гра бота з кроком interval секунд між рішеннями (темп гравця). Повертає завершену сесію.
@@ -97,7 +97,7 @@ const FieldBot = (() => {
   }
 
   // Рука-підказка: показує дію одразу, а після кількох власних дій гравця цього типу — лише після IDLE секунд тиші.
-  const OWN_ACTIONS = Object.freeze({ shot: 3, shelf: 2, chain: 1, miss: 1 });
+  const OWN_ACTIONS = Object.freeze({ shot: 3, shelf: 2, chain: 1, skip: 1 });
   const IDLE = 4;
   class Coach {
     constructor() { this.reset(); }
@@ -106,24 +106,23 @@ const FieldBot = (() => {
     tick(dt) { this.idle += dt; }
     visibleFor(type) { return this.actions[type] < OWN_ACTIONS[type] || this.idle >= IDLE; }
   }
-  // Навчання на першому проході рівнів 1–3; далі рука показує лише свідомий промах у глухому куті після IDLE секунд.
+  // Навчання на першому проході рівнів 1–3; далі рука показує лише відкладання в глухому куті після IDLE секунд.
   const TUTORIAL_LEVELS = 3;
   const eligible = (index, completed) => index < TUTORIAL_LEVELS && completed <= index;
   function hint(session, tutorial, coach) {
     if (session.result !== "playing") return null;
     const v = observe(session);
-    if (!tutorial) return coach.idle >= IDLE && !v.prod.length ? missMove(v) : null;
+    if (!tutorial) return coach.idle >= IDLE && !v.prod.length ? skipMove(v) : null;
     const a = choose(v, "value");
     return a && coach.visibleFor(a.type) ? a : null;
   }
   // Яким типом дії є постріл гравця (для лічильників руки).
   function classify(session, source, target) {
     if (target.shelf) return "shelf";
-    const b = session.line(source)?.[0], m = session.machines[target.room];
-    if (!b || !m?.accepts(b.kind)) return "miss";
+    if (target.back) return "skip";
     return source.prod ? "chain" : "shot";
   }
 
-  return { observe, choose, missMove, play, hint, classify, eligible, Coach, OWN_ACTIONS, IDLE };
+  return { observe, choose, skipMove, play, hint, classify, eligible, Coach, OWN_ACTIONS, IDLE };
 })();
 if (typeof module !== "undefined") module.exports = FieldBot;

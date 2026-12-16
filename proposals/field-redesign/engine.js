@@ -1,7 +1,7 @@
 /* Правила нового поля (напрям від 14.12.2026, ігрова версія від 15.12.2026).
    Без кільця, лавки й каретки. Чотири черги сировини — чотири рогатки; п'ята, золота, — черга готових продуктів.
-   Сировина летить у вибрану кімнату: кімната, що її бере, закриває гніздо рецепта; інша — промах,
-   предмет відскакує в кінець своєї черги. Готовий продукт сам перелітає в рогатку продуктів; нею стріляють
+   Сировина летить лише в кімнату, що її бере, і закриває гніздо рецепта: промахів немає. Предмет, який
+   зараз нікому не потрібен, гравець відкладає в кінець своєї черги. Готовий продукт сам перелітає в рогатку продуктів; нею стріляють
    у вітрину (баночка на вітрині, рахується одразу) або в кімнату, якій продукт потрібен як складник.
    Зміна йде за таймером від першого пострілу; перша зірка — мінімум, далі — цінність вітрини. */
 const STEP = 0.01, WORK = 3, FLIGHT = 0.45, BACK = 0.7, EMIT = 0.55, PROD_CAP = 3;
@@ -99,7 +99,7 @@ class FieldSession {
   }
   // Місця в рогатці продуктів, уже зайняті або зарезервовані тим, що летить до неї.
   get prodLoad() {
-    return this.prod.length + this.flights.filter(f => (f.kind === "emit") || ((f.kind === "miss" || f.kind === "back") && f.home.prod)).length;
+    return this.prod.length + this.flights.filter(f => f.kind === "emit").length;
   }
   // Більше нічого не зміниться: ніщо не летить і не готується, рогатка продуктів порожня,
   // і в чергах немає сировини, яку взяла б хоч одна кімната. Зміна завершується, не чекаючи таймера.
@@ -110,7 +110,8 @@ class FieldSession {
   line(source) { return source.prod ? this.prod : this.queues[source.queue]; }
   canShoot(source) { return this.result === "playing" && !!this.line(source)?.length; }
 
-  // source: {queue:i} або {prod:true}; target: {room:j} або {shelf:true} (вітрина бере лише продукти).
+  // source: {queue:i} або {prod:true}; target: {room:j}, {shelf:true} (вітрина бере лише продукти)
+  // або {back:true} (сировина — у кінець своєї черги). Кімнату, що предмет не бере, рушій ігнорує.
   fling(source, target) { if (this.result === "playing" && source && target) this.commands.push({ source, target }); }
 
   advance(sec) {
@@ -143,12 +144,15 @@ class FieldSession {
         if (!source.prod) continue;
         line.shift();
         this.flights.push({ ball: b, kind: "shelf", from: home, to: { shelf: true }, home, time: this.time, duration: FLIGHT });
-      } else {
-        const m = this.machines[target.room];
-        if (!m) continue;
+      } else if (target.back) {
+        if (source.prod) continue;
         line.shift();
-        const slot = m.reserve(b.kind);
-        this.flights.push({ ball: b, kind: slot ? "shot" : "miss", from: home, to: { room: m.index }, slot, home, time: this.time, duration: FLIGHT });
+        this.flights.push({ ball: b, kind: "back", from: home, to: home, home, time: this.time, duration: BACK });
+      } else {
+        const m = this.machines[target.room], slot = m && m.reserve(b.kind);
+        if (!slot) continue;
+        line.shift();
+        this.flights.push({ ball: b, kind: "shot", from: home, to: { room: m.index }, slot, home, time: this.time, duration: FLIGHT });
       }
       this.started = true;
     }
@@ -160,11 +164,7 @@ class FieldSession {
       this.flights.splice(this.flights.indexOf(f), 1);
       const b = f.ball;
       if (f.kind === "shot") this.machines[f.to.room].fill(f.slot, { id: b.id, time: this.time });
-      else if (f.kind === "miss") {
-        // Промах: відскок від кімнати назад, у кінець своєї черги.
-        b.missed = (b.missed || 0) + 1;
-        this.flights.push({ ball: b, kind: "back", from: f.to, to: f.home, home: f.home, time: this.time, duration: BACK });
-      } else if (f.kind === "shelf") { b.shelved = this.time; this.vitrine.push(b); }
+      else if (f.kind === "shelf") { b.shelved = this.time; this.vitrine.push(b); }
       else this.line(f.home).push(b);   // back або emit
     }
   }

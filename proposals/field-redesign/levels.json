@@ -49,9 +49,9 @@
     },
     "bonus": [9, 12],
     "rooms": [
-      ["Gel", ["Aloe", "Aloe", "Aloe"]],
-      ["Infusion", ["Chamomile", "Chamomile", "Chamomile"]],
       ["Powder", ["Lavender", "Lavender", "Lavender"]],
+      ["Infusion", ["Chamomile", "Chamomile", "Chamomile"]],
+      ["Gel", ["Aloe", "Aloe", "Aloe"]],
       ["Cream", ["Infusion", "Wax", "Wax"]]
     ],
     "queues": [
@@ -71,9 +71,9 @@
     },
     "bonus": [10, 13],
     "rooms": [
-      ["Gel", ["Aloe", "Aloe", "Aloe"]],
-      ["Infusion", ["Chamomile", "Chamomile", "Chamomile"]],
       ["Powder", ["Lavender", "Lavender", "Chamomile"]],
+      ["Infusion", ["Chamomile", "Chamomile", "Chamomile"]],
+      ["Gel", ["Aloe", "Aloe", "Aloe"]],
       ["Cream", ["Infusion", "Wax", "Wax"]]
     ],
     "queues": [
@@ -93,9 +93,9 @@
     },
     "bonus": [10, 12],
     "rooms": [
-      ["Gel", ["Aloe", "Aloe", "Aloe"]],
-      ["Infusion", ["Chamomile", "Chamomile", "Chamomile"]],
       ["Powder", ["Lavender", "Lavender", "Chamomile"]],
+      ["Infusion", ["Chamomile", "Chamomile", "Chamomile"]],
+      ["Gel", ["Aloe", "Aloe", "Aloe"]],
       ["Cream", ["Infusion", "Gel", "Wax"]]
     ],
     "queues": [

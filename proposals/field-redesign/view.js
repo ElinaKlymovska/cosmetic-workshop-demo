@@ -2,7 +2,7 @@
    Логічне поле 375×812: вітрина вгорі, кімнати-лотки, унизу п'ять рогаток в один ряд.
    Показує стан FieldSession; анімація нічого не вирішує: готовність і лічильники бере з рушія. */
 const FieldScene = (() => {
-  const W = 375, H = 812, K = 4.2, PULL_MAX = 64, PULL_MIN = 16;
+  const W = 375, H = 812, SWIPE_MIN = 12, COCK_MAX = 24, HAND_SWIPE = 78;
   const T = { bg: "#2A3160", navy: "#1B2566", gold: "#FFC61A", ok: "#34C759", bad: "#FF4D6A", band: "#FF4D6A", wood: "#E8873A",
     c: { Aloe: "#41D15A", Chamomile: "#FFC61A", Lavender: "#A45CFF", Wax: "#FF7FB0", Gel: "#41D15A", Infusion: "#FFC61A", Powder: "#A45CFF", Cream: "#FF7FB0" } };
   const FONT = 'ui-rounded, "SF Pro Rounded", "Nunito", "Arial Rounded MT Bold", system-ui, sans-serif';
@@ -306,36 +306,45 @@ const FieldScene = (() => {
     for (const f of s.flights) {
       const { from, to } = flightPath(s, f), u = clamp((s.time - f.time) / f.duration), e = f.kind === "back" || f.kind === "emit" ? ease(u) : u;
       const lift = f.kind === "back" ? 30 : f.kind === "emit" ? 20 : 50;
-      const x1 = (from.x + to.x) / 2 + (to.x - from.x) * .15, y1 = Math.min(from.y, to.y) - lift, v = 1 - e;
+      const x1 = (from.x + to.x) / 2 + (f.kind === "back" ? (from.x > W / 2 ? -70 : 70) : (to.x - from.x) * .15), y1 = Math.min(from.y, to.y) - lift, v = 1 - e;
       const x = v * v * from.x + 2 * v * e * x1 + e * e * to.x, y = v * v * from.y + 2 * v * e * y1 + e * e * to.y;
       const r0 = f.from.room !== undefined ? 22 : 26, r1 = f.kind === "shot" ? 19 : f.kind === "shelf" ? 20 : f.to.room !== undefined ? 22 : 24;
       item(ctx, f.ball.kind, x, y, r0 + (r1 - r0) * e, { rot: f.kind === "back" ? e * 6.3 : 0, flat: true });
     }
   }
 
-  // Приціл: відтяг від рогатки вибирає найближчу до лінії пострілу ціль.
-  // forced — ціль руки-підказки: поки рука тягне, світиться саме вона.
+  // Легка рогатка: змах у бік цілі (або класичний відтяг униз) вибирає найближчу за напрямком ціль із тих,
+  // що візьмуть предмет: промахнутися неможливо. Довжина змаху нічого не вирішує.
+  // forced — ціль руки-підказки: поки рука веде, світиться саме вона.
   function aimAt(s, source, pointer, forced) {
-    const g = layout(s), a = anchorOf(source), dx = pointer.x - a.x, dy = pointer.y - a.y, len = Math.hypot(dx, dy);
-    const ready = len >= PULL_MIN && dy > 4, goal = { x: a.x - dx * K, y: a.y - dy * K };
-    const k = len > PULL_MAX ? PULL_MAX / len : 1, pull = { x: dx * k, y: Math.max(0, dy * k) };
-    const options = targets(s, source);
-    let best = null, near = Infinity;
+    const a = anchorOf(source), dx = pointer.x - a.x, dy = pointer.y - a.y, len = Math.hypot(dx, dy);
+    const ready = len >= SWIPE_MIN, options = targets(s, source), angle = Math.atan2(-Math.abs(dy), dy > 0 ? -dx : dx);
+    const toward = t => Math.atan2(t.centre.y - a.y, t.centre.x - a.x);
+    let best = null;
     if (forced) best = options.find(t => same(t.target, forced)) || null;
-    else for (const t of options) { const d = Math.hypot(t.centre.x - goal.x, t.centre.y - goal.y); if (d < near) { near = d; best = t; } }
-    return { ready, pull, target: ready ? best : null, from: { x: a.x + pull.x, y: a.y + pull.y } };
+    else best = options.reduce((m, t) => !m || Math.abs(toward(t) - angle) < Math.abs(toward(m) - angle) ? t : m, null);
+    const target = ready ? best : null;
+    // Гумка натягується сама, протилежно до цілі: палець лише показує напрямок.
+    const k = target ? Math.min(COCK_MAX, 6 + len * .3) : 5, way = target && !target.target.back ? toward(target) : -Math.PI / 2;
+    const pull = { x: -Math.cos(way) * k, y: -Math.sin(way) * k };
+    return { ready, pull, target, options, from: { x: a.x + pull.x, y: a.y + pull.y } };
   }
-  // Положення пальця, за якого рогатка вибирає цю ціль (для руки-підказки).
+  // Куди рука-підказка змахує для цієї цілі.
   function pointerFor(s, source, target) {
     const a = anchorOf(source), t = targets(s, source).find(x => same(x.target, target));
-    // Палець лишається в межах екрана: ціль однаково вибирається як найближча до лінії пострілу.
-    return t ? { x: clamp(a.x - (t.centre.x - a.x) / K, 16, W - 16), y: clamp(a.y - (t.centre.y - a.y) / K, a.y + PULL_MIN + 6, H - 24) } : a;
+    if (!t) return a;
+    const way = t.target.back ? -Math.PI / 2 : Math.atan2(t.centre.y - a.y, t.centre.x - a.x);
+    return { x: a.x + Math.cos(way) * HAND_SWIPE, y: a.y + Math.sin(way) * HAND_SWIPE };
   }
-  const same = (a, b) => !!a && !!b && (a.shelf ? !!b.shelf : a.room === b.room);
+  const same = (a, b) => !!a && !!b && !!a.shelf === !!b.shelf && !!a.back === !!b.back && a.room === b.room;
+  // Лише те, що справді візьме предмет; сировина, яка нікому не потрібна, має одну ціль — кінець своєї черги.
   function targets(s, source) {
-    const g = layout(s);
-    const list = g.rooms.map((r, i) => ({ target: { room: i }, centre: r.centre, rect: { x: r.x, y: r.y, w: r.w, h: r.h - 12 } }));
+    const g = layout(s), head = s.line(source)[0];
+    if (!head) return [];
+    const list = g.rooms.map((r, i) => ({ target: { room: i }, centre: r.centre, rect: { x: r.x, y: r.y, w: r.w, h: r.h - 12 } }))
+      .filter(t => s.machines[t.target.room].accepts(head.kind));
     if (source.prod) list.push({ target: { shelf: true }, centre: g.shelf.centre, rect: g.shelf });
+    else if (!list.length) { const q = queueSpot(source, 2); list.push({ target: { back: true }, centre: q, rect: { x: q.x - 32, y: TRAY_Y + 5, w: 64, h: 2 * GAP } }); }
     return list;
   }
   function sources(s) {
@@ -345,6 +354,7 @@ const FieldScene = (() => {
     });
   }
   function aimDots(ctx, from, t) {
+    if (t.target.back) return backArrow(ctx, t.centre);
     const x0 = from.x, y0 = from.y - 34, x2 = t.centre.x, y2 = t.centre.y + 30, x1 = (x0 + x2) / 2 + (x2 - x0) * .15, y1 = Math.min(y0, y2) - 50, b = t.rect;
     for (let i = 0; i < 14; i++) {
       const u = i / 13, v = 1 - u, x = v * v * x0 + 2 * v * u * x1 + u * u * x2, y = v * v * y0 + 2 * v * u * y1 + u * u * y2, r = 6.5 - i * .22;
@@ -353,7 +363,15 @@ const FieldScene = (() => {
     }
   }
 
-  // aim: {source, pointer} під час відтягу або null.
+  // Відкладання: стрілка вздовж лотка від рогатки в кінець черги.
+  function backArrow(ctx, q) {
+    const x = q.x + 25, top = SLING_Y - 12, p = new Path2D(`M${x - 6} ${top}Q${x + 14} ${(top + q.y) / 2} ${x - 4} ${q.y}M${x + 8} ${q.y - 9}L${x - 5} ${q.y + 1}L${x - 9} ${q.y - 15}`);
+    ctx.save(); ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.strokeStyle = T.navy; ctx.lineWidth = 10; ctx.stroke(p); ctx.strokeStyle = "#fff"; ctx.lineWidth = 5; ctx.stroke(p);
+    ctx.restore();
+  }
+
+  // aim: {source, pointer} під час змаху або null; у руки-підказки є ще target.
   function render(ctx, s, now, aim) {
     const g = layout(s);
     ctx.save(); ctx.setTransform(scale, 0, 0, scale, 0, 0); ctx.imageSmoothingQuality = "high";
@@ -363,6 +381,12 @@ const FieldScene = (() => {
     if (hit?.target.shelf) rr(ctx, g.shelf.x - 3, g.shelf.y - 2, g.shelf.w + 6, g.shelf.h + 4, 22, null, "#fff", 5);
     shelf(ctx, s, now);
     s.machines.forEach((m, i) => room(ctx, s, m, g.rooms[i], now, !!hit && hit.target.room === i));
+    // Гравець торкнувся предмета: кімнати, що його не візьмуть, темнішають, решта має світлу рамку.
+    if (shot && !aim.target) g.rooms.forEach((r, i) => {
+      if (hit?.target.room === i) return;
+      const takes = shot.options.some(t => t.target.room === i);
+      rr(ctx, r.x - 1, r.y - 1, r.w + 2, r.h - 10, 24, takes ? null : T.navy, takes ? "#fff" : null, takes ? 3 : 0, takes ? .75 : .55);
+    });
     for (const src of sources(s)) sling(ctx, src.anchor.x, s.line(src.source), { prod: !!src.source.prod, pull: aim && same2(aim.source, src.source) ? shot.pull : null });
     flights(ctx, s);
     if (hit) aimDots(ctx, shot.from, hit);

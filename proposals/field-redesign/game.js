@@ -37,7 +37,7 @@
       game.command("fling", { source, room: target });
     }
 
-    // Рука тягне предмет у рогатці назад, поки не засвітиться ціль; t — секунди від початку жесту.
+    // Рука змахує від предмета в бік цілі, і ціль світиться; t — секунди від початку жесту.
     const ease = u => u * u * (3 - 2 * u);
     function handAim(s, source, target, t) {
       const a = FieldScene.anchorOf(source), p = FieldScene.pointerFor(s, source, target), u = Math.min(1, t / 1.3), e = ease(u);
@@ -94,10 +94,10 @@
       }
       if (keyboard && s.line(keyboard.source)[0] !== keyboard.ball) keyboard = null;
       if (keyboard) for (const t of FieldScene.targets(s, keyboard.source)) {
-        const m = t.target.shelf ? null : s.machines[t.target.room];
-        const label = m ? `${m.accepts(keyboard.ball.kind) ? "Shoot" : "Miss"}: ${LABEL[m.product]} room` : "Shoot: showcase";
-        const first = !buttons.get("target-" + (m ? m.index : "shelf")) || buttons.get("target-" + (m ? m.index : "shelf")).hidden;
-        const b = hit("target-" + (m ? m.index : "shelf"), label, t.rect, () => {
+        const m = s.machines[t.target.room], id = "target-" + (m ? m.index : t.target.back ? "back" : "shelf");
+        const label = m ? `Shoot: ${LABEL[m.product]} room` : t.target.back ? "Send to the back of the line" : "Shoot: showcase";
+        const first = !buttons.get(id) || buttons.get(id).hidden;
+        const b = hit(id, label, t.rect, () => {
           if (!keyboard) return;
           const { source, id } = keyboard; keyboard = null;
           command(source, t.target); buttons.get(id)?.focus();
@@ -216,7 +216,7 @@
       if (e.key >= "1" && e.key <= "5" && overlay.hidden && game.phase === "playing") { selectSource(e.key === "5" ? "prod" : `queue-${+e.key - 1}`); e.preventDefault(); }
     });
 
-    // Жест рогатки: натиснути на предмет у рогатці, відтягнути вниз, відпустити.
+    // Жест рогатки: натиснути на предмет, змахнути в бік цілі, відпустити. Повернути палець на місце — скасувати.
     const point = e => { const b = cv.getBoundingClientRect(); return { x: (e.clientX - b.left) * W / b.width, y: (e.clientY - b.top) * H / b.height }; };
     board.addEventListener("pointerdown", e => {
       if (game.phase !== "playing" || !overlay.hidden || aim || e.button !== 0 || !e.isPrimary || autoplay) return;
@@ -239,7 +239,7 @@
       const a = aim; aim = null;
       if (cancel || game.phase !== "playing") return;
       const p = point(e), shot = FieldScene.aimAt(game.session, a.source, { x: p.x - a.offset.x, y: p.y - a.offset.y });
-      if (shot.target) command(a.source, shot.target.target);   // короткий відтяг або вгору — постріл скасовано
+      if (shot.target) command(a.source, shot.target.target);   // палець повернувся на місце — постріл скасовано
     };
     board.addEventListener("pointerup", e => release(e, false));
     board.addEventListener("pointercancel", e => release(e, true));
