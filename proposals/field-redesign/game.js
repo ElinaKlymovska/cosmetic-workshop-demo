@@ -7,6 +7,7 @@
   const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
   const W = FieldScene.W, H = FieldScene.H;
   let game, last = performance.now(), screen = "", aim = null, keyboard = null, focusBeforeDialog = null;
+  let nudge = null, epilogue = 0, felt = null;
   let autoplay = demo, tourDone = false, tour = false, coachSession = null, botNext = 0;
   const coach = new FieldBot.Coach(), buttons = new Map();
   try {
@@ -27,7 +28,14 @@
     const reset = () => { aim = null; keyboard = null; last = performance.now(); };
     const pause = () => { aim = null; keyboard = null; game.pause(); screen = ""; };
     const showMap = () => { aim = null; keyboard = null; game.pause(); screen = "map"; };
-    const revive = () => { if (game.revive()) { screen = ""; last = performance.now(); } };
+    const revive = () => {
+      const tail = epilogue;
+      if (!game.revive()) return;
+      // Баночки, що дозаповнились після кінця зміни, не починають заповнюватися знову.
+      for (const b of game.session.vitrine) b.shelved -= tail;
+      epilogue = 0; screen = ""; last = performance.now();
+    };
+    const buzz = name => { if (!autoplay) FieldHaptics.buzz(name); };
 
     function command(source, target) {
       if (game.phase !== "playing") return;
@@ -126,7 +134,7 @@
     function setAction(id, label, action, hidden = false) { const b = $(id); b.textContent = label; b.onclick = action; b.hidden = hidden; }
     const mapButtons = levels.map((lv, i) => { const b = document.createElement("button"); b.onclick = () => select(i); $("dialog-levels").append(b); return b; });
     function dialog() {
-      const state = screen === "map" ? "map" : game.phase, s = game.session, i = game.index;
+      const s = game.session, i = game.index, state = screen === "map" ? "map" : FieldScene.settling(s, epilogue) ? "playing" : game.phase;
       const key = `${state}-${i}-${s.result}-${s.revivesLeft}`;
       if (overlay.dataset.state === key) return;
       const wasHidden = overlay.hidden;
@@ -149,6 +157,7 @@
         setAction("dialog-primary", "Back", () => { screen = ""; if (game.phase === "paused") start(); }, game.phase === "result");
         setAction("dialog-secondary", "", null, true);
       } else {
+        buzz(game.passed ? "win" : "lose");
         const final = i === levels.length - 1, passed = game.passed, stars = s.stars;
         const counts = PRODUCTS.map(k => [k, s.count(k)]).filter(([, n]) => n);
         if (s.lost && s.nearMiss) $("dialog-kicker").textContent = "SO CLOSE!";
@@ -170,12 +179,14 @@
 
     function draw(now) {
       const s = game.session, t = now / 1000;
-      if (coachSession !== s) { coachSession = s; coach.reset(); tourDone = false; botNext = 0; }
+      if (coachSession !== s) { coachSession = s; coach.reset(); tourDone = false; botNext = 0; nudge = null; epilogue = 0; }
+      const feel = FieldHaptics.snapshot(s);
+      buzz(FieldHaptics.between(felt, feel)); felt = feel;
       // Без картки перед рівнем: рівень стартує одразу, навчання — рукою на полі.
       if (game.phase === "ready" && screen !== "map") game.start();
       if (aim && s.line(aim.source)[0] !== aim.ball) aim = null;
       const ghost = hint(s, t);
-      FieldScene.render(ctx, s, t, aim || ghost);
+      FieldScene.render(ctx, s, t, aim || ghost, { nudge, epilogue });
       if (ghost) drawHand(ghost.pointer);
       syncButtons(s);
       $("pause").disabled = game.phase !== "playing";
@@ -227,8 +238,11 @@
         keyboard = null;
         aim = { source: src.source, ball: src.ball, pointer: { ...src.anchor }, offset: { x: p.x - src.anchor.x, y: p.y - src.anchor.y }, pointerId: e.pointerId };
         try { board.setPointerCapture(e.pointerId); } catch { /* Штучний вказівник: звичайні події однаково надходять. */ }
-        e.preventDefault(); return;
+        nudge = null; buzz("touch"); e.preventDefault(); return;
       }
+      // Дотик, який нічого не запускає, теж має відповідь; кнопки HUD відповідають своїм вікном.
+      if (e.target.closest("button")) return;
+      nudge = { at: FieldScene.touchAt(game.session, p), point: p, time: performance.now() / 1000 }; buzz("blocked");
     }, { capture: true });
     board.addEventListener("pointermove", e => {
       if (!aim || e.pointerId !== aim.pointerId) return;
@@ -239,7 +253,7 @@
       const a = aim; aim = null;
       if (cancel || game.phase !== "playing") return;
       const p = point(e), shot = FieldScene.aimAt(game.session, a.source, { x: p.x - a.offset.x, y: p.y - a.offset.y });
-      if (shot.target) command(a.source, shot.target.target);   // палець повернувся на місце — постріл скасовано
+      if (shot.target) { buzz("shot"); command(a.source, shot.target.target); }   // палець повернувся на місце — постріл скасовано
     };
     board.addEventListener("pointerup", e => release(e, false));
     board.addEventListener("pointercancel", e => release(e, true));
@@ -253,6 +267,7 @@
       const dt = Math.max(0, Math.min(.05, (now - last) / 1000)); last = now;
       if (game.phase === "playing") coach.tick(dt);
       if (!document.hidden) { if (autoplay) botStep(dt); else if (!tour) game.advance(dt); }
+      if (game.phase === "result") epilogue += dt;
       draw(now);
       requestAnimationFrame(frame);
     }

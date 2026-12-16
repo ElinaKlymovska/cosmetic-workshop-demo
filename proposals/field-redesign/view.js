@@ -216,11 +216,12 @@ const FieldScene = (() => {
     return gone;
   }
 
-  function shelf(ctx, s, now) {
+  // clock — час сесії разом із дограванням після кінця зміни (остання баночка має дозаповнитися).
+  function shelf(ctx, s, clock) {
     const g = layout(s);
     for (const kind of g.products) {
       const at = g.shelf.slots[kind], done = s.count(kind), min = s.quota[kind] || 0, ok = min && done >= min;
-      const last = s.vitrine.filter(b => b.kind === kind).pop(), age = last && last.shelved != null ? s.time - last.shelved : 9;
+      const last = s.vitrine.filter(b => b.kind === kind).pop(), age = last && last.shelved != null ? clock - last.shelved : 9;
       const packing = age < PACK_VIEW;
       let shown = 1;
       if (packing) shown = pack(ctx, kind, at, age / PACK_VIEW, last.id);
@@ -233,6 +234,32 @@ const FieldScene = (() => {
     }
   }
   const PACK_VIEW = 1;
+  // Зміна вже скінчилась, а остання баночка ще заповнюється: вікно результату чекає.
+  const settling = (s, epilogue) => s.result === "finished" && s.vitrine.some(b => s.time + epilogue - b.shelved < PACK_VIEW);
+
+  // Відгук на дотик, який нічого не запускає: що саме торкнулись і як воно ворухнеться.
+  const NUDGE = .4;
+  function touchAt(s, p) {
+    const g = layout(s), inside = r => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+    for (const src of sources(s)) {
+      if (inside(src.rect)) return { source: src.source, spot: 0 };
+      if (inside({ x: src.anchor.x - 32, y: TRAY_Y, w: 64, h: 2 * GAP + 14 })) return { source: src.source, spot: p.y < TRAY_Y + GAP + 4 ? 1 : 2 };
+    }
+    const room = g.rooms.findIndex(inside);
+    return room >= 0 ? { room } : inside(g.shelf) ? { shelf: true } : {};
+  }
+  const swing = u => Math.sin(u * Math.PI * 5) * (1 - u) ** 2;   // коливання, що згасає
+  // Ціль «вдихає»: вміст трохи більшає навколо свого центру, рамка спалахує і гасне.
+  function breathe(ctx, r, u, draw) {
+    const k = 1 + .05 * Math.sin(u * Math.PI) * (1 - u * .5), cx = r.x + r.w / 2, cy = r.y + r.h / 2;
+    ctx.save(); ctx.translate(cx, cy); ctx.scale(k, k); ctx.translate(-cx, -cy); draw(); ctx.restore();
+    rr(ctx, r.x - 1, r.y - 1, r.w + 2, r.h + 2, 24, null, "#fff", 4, .9 * (1 - u) ** 2);
+  }
+  function ripple(ctx, p, u) {
+    const e = 1 - (1 - u) ** 3;
+    ctx.save(); ctx.globalAlpha *= 1 - u; ctx.strokeStyle = "#fff"; ctx.lineWidth = 4 * (1 - u) + 1;
+    ctx.beginPath(); ctx.arc(p.x, p.y, 8 + 22 * e, 0, 7); ctx.stroke(); ctx.restore();
+  }
 
   function room(ctx, s, m, r, now, targeted) {
     const c = T.c[m.product];
@@ -266,7 +293,7 @@ const FieldScene = (() => {
 
   function sling(ctx, x, line, o = {}) {
     const y = SLING_Y, c = o.prod ? T.gold : T.wood;
-    line.slice(1, 3).forEach((b, i) => item(ctx, b.kind, x, queueSpot({ prod: o.prod, queue: 0 }, i + 1).y, 22));
+    line.slice(1, 3).forEach((b, i) => item(ctx, b.kind, x + (o.spot === i + 1 ? o.swing * 7 : 0), queueSpot({ prod: o.prod, queue: 0 }, i + 1).y, 22, { rot: o.spot === i + 1 ? o.swing * .25 : 0 }));
     for (let i = Math.max(1, line.length); i < 3; i++) dashRing(ctx, x, queueSpot({ queue: 0 }, i).y, 20, "#fff", 2, o.prod ? .55 : .3, [5, 4]);
     if (line.length > 3) {
       rr(ctx, x - 17, TRAY_Y + 2 * GAP - 3, 34, 17, 8.5, T.navy, "#fff", 1.5);
@@ -372,28 +399,39 @@ const FieldScene = (() => {
   }
 
   // aim: {source, pointer} під час змаху або null; у руки-підказки є ще target.
-  function render(ctx, s, now, aim) {
-    const g = layout(s);
+  // nudge: {at, point, time} — дотик, що нічого не запустив; epilogue — секунди після кінця зміни.
+  function render(ctx, s, now, aim, { nudge = null, epilogue = 0 } = {}) {
+    const g = layout(s), nu = nudge ? clamp((now - nudge.time) / NUDGE) : 1, at = nu < 1 ? nudge.at : {};
     ctx.save(); ctx.setTransform(scale, 0, 0, scale, 0, 0); ctx.imageSmoothingQuality = "high";
     ctx.drawImage(backdrop(s), 0, 0, W, H);
     hud(ctx, s, now);
     const shot = aim ? aimAt(s, aim.source, aim.pointer, aim.target) : null, hit = shot?.target || null;
     if (hit?.target.shelf) rr(ctx, g.shelf.x - 3, g.shelf.y - 2, g.shelf.w + 6, g.shelf.h + 4, 22, null, "#fff", 5);
-    shelf(ctx, s, now);
-    s.machines.forEach((m, i) => room(ctx, s, m, g.rooms[i], now, !!hit && hit.target.room === i));
+    const drawShelf = () => shelf(ctx, s, s.time + epilogue);
+    if (at.shelf) breathe(ctx, g.shelf, nu, drawShelf); else drawShelf();
+    s.machines.forEach((m, i) => {
+      const r = g.rooms[i], drawRoom = () => room(ctx, s, m, r, now, !!hit && hit.target.room === i);
+      if (at.room === i) breathe(ctx, { x: r.x, y: r.y, w: r.w, h: r.h - 12 }, nu, drawRoom); else drawRoom();
+    });
     // Гравець торкнувся предмета: кімнати, що його не візьмуть, темнішають, решта має світлу рамку.
     if (shot && !aim.target) g.rooms.forEach((r, i) => {
       if (hit?.target.room === i) return;
       const takes = shot.options.some(t => t.target.room === i);
       rr(ctx, r.x - 1, r.y - 1, r.w + 2, r.h - 10, 24, takes ? null : T.navy, takes ? "#fff" : null, takes ? 3 : 0, takes ? .75 : .55);
     });
-    for (const src of sources(s)) sling(ctx, src.anchor.x, s.line(src.source), { prod: !!src.source.prod, pull: aim && same2(aim.source, src.source) ? shot.pull : null });
+    for (const src of sources(s)) {
+      // Порожня рогатка бринить гумкою; дотик до лотка гойдає предмет, а той, що в рогатці, підскакує: беруть його.
+      const touched = at.source && same2(at.source, src.source), full = !!src.ball, sw = touched ? swing(nu) : 0;
+      const shake = !touched ? null : full ? { x: 0, y: -10 * Math.sin(nu * Math.PI) * (1 - nu) } : { x: sw * 9, y: sw * 4 };
+      sling(ctx, src.anchor.x, s.line(src.source), { prod: !!src.source.prod, pull: aim && same2(aim.source, src.source) ? shot.pull : shake, spot: touched ? at.spot : 0, swing: sw });
+    }
     flights(ctx, s);
     if (hit) aimDots(ctx, shot.from, hit);
+    if (nu < 1) ripple(ctx, nudge.point, nu);
     ctx.restore();
     return shot;
   }
   const same2 = (a, b) => a.prod ? !!b.prod : a.queue === b.queue;
 
-  return { W, H, T, get scale() { return scale; }, load, src, setScale, render, layout, sources, targets, aimAt, pointerFor, anchorOf, HUD, sameSource: same2, sameTarget: same };
+  return { W, H, T, get scale() { return scale; }, load, src, setScale, render, layout, sources, targets, touchAt, settling, aimAt, pointerFor, anchorOf, HUD, sameSource: same2, sameTarget: same };
 })();
