@@ -40,6 +40,9 @@ class ShopCampaign {
 
   start() { if (this.phase === "ready" || this.phase === "paused") this.phase = "playing"; }
   pause() { if (this.phase === "playing") this.phase = "paused"; }
+  // Втрата фокусу чи прихована вкладка (14.12.2026): до першого ходу годинник стоїть, тож вікно паузи не потрібне —
+  // гравець повертається до поля з рукою, а не до «Paused».
+  get autoPausable() { return this.phase === "playing" && !!this.session.started; }
   revive() {
     if (!this.canRevive) return false;
     if (!this.session.revive()) return false;

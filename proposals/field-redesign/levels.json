@@ -1,0 +1,108 @@
+[
+  {
+    "title": "First Shift",
+    "shift": 60,
+    "quota": {
+      "Infusion": 1,
+      "Gel": 2
+    },
+    "bonus": [5, 7],
+    "rooms": [
+      ["Gel", ["Aloe", "Aloe", "Aloe"]],
+      ["Infusion", ["Chamomile", "Chamomile", "Chamomile"]]
+    ],
+    "queues": [
+      "CAACAC",
+      "ACCACA",
+      "CCAACA",
+      "AACCAC"
+    ]
+  },
+  {
+    "title": "Lavender",
+    "shift": 70,
+    "quota": {
+      "Powder": 2,
+      "Gel": 1,
+      "Infusion": 1
+    },
+    "bonus": [7, 9],
+    "rooms": [
+      ["Gel", ["Aloe", "Aloe", "Aloe"]],
+      ["Infusion", ["Chamomile", "Chamomile", "Chamomile"]],
+      ["Powder", ["Lavender", "Lavender", "Lavender"]]
+    ],
+    "queues": [
+      "ACCALACC",
+      "CLCLLCLL",
+      "LLALAAC",
+      "AALLLCA"
+    ]
+  },
+  {
+    "title": "First Cream",
+    "shift": 80,
+    "quota": {
+      "Cream": 1,
+      "Gel": 1,
+      "Powder": 1
+    },
+    "bonus": [9, 12],
+    "rooms": [
+      ["Gel", ["Aloe", "Aloe", "Aloe"]],
+      ["Infusion", ["Chamomile", "Chamomile", "Chamomile"]],
+      ["Powder", ["Lavender", "Lavender", "Lavender"]],
+      ["Cream", ["Infusion", "Wax", "Wax"]]
+    ],
+    "queues": [
+      "LACCCCWCA",
+      "LCAAALALC",
+      "CLALLWAA",
+      "CWCLLCWC"
+    ]
+  },
+  {
+    "title": "Shared Chamomile",
+    "shift": 85,
+    "quota": {
+      "Cream": 1,
+      "Powder": 2,
+      "Infusion": 1
+    },
+    "bonus": [10, 13],
+    "rooms": [
+      ["Gel", ["Aloe", "Aloe", "Aloe"]],
+      ["Infusion", ["Chamomile", "Chamomile", "Chamomile"]],
+      ["Powder", ["Lavender", "Lavender", "Chamomile"]],
+      ["Cream", ["Infusion", "Wax", "Wax"]]
+    ],
+    "queues": [
+      "CACAALCLWA",
+      "ALALCCCCCC",
+      "CLLACCWLCW",
+      "ACCALCCWA"
+    ]
+  },
+  {
+    "title": "Rich Cream",
+    "shift": 95,
+    "quota": {
+      "Cream": 2,
+      "Gel": 1,
+      "Powder": 1
+    },
+    "bonus": [10, 12],
+    "rooms": [
+      ["Gel", ["Aloe", "Aloe", "Aloe"]],
+      ["Infusion", ["Chamomile", "Chamomile", "Chamomile"]],
+      ["Powder", ["Lavender", "Lavender", "Chamomile"]],
+      ["Cream", ["Infusion", "Gel", "Wax"]]
+    ],
+    "queues": [
+      "CALLAACCAAA",
+      "LACLACWALA",
+      "CCLCACLWCC",
+      "WCWACCACAA"
+    ]
+  }
+]

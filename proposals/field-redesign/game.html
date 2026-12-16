@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Cosmetic Workshop</title>
+<link rel="stylesheet" href="game.css">
+<main>
+  <div class="board" id="board" aria-label="Cosmetic workshop">
+    <canvas id="cv" width="750" height="1624" aria-label="Workshop field"></canvas>
+    <div id="controls"></div>
+    <button id="map" class="hud" aria-label="Levels"></button>
+    <button id="pause" class="hud" aria-label="Pause"></button>
+    <p id="status" class="sr" role="status" aria-live="polite"></p>
+    <section id="overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="dialog-title" hidden>
+      <div class="panel">
+        <p id="dialog-kicker" class="kicker"></p>
+        <h2 id="dialog-title"></h2>
+        <div id="dialog-reward" class="reward" role="img" hidden></div>
+        <div id="dialog-levels" class="level-map" hidden></div>
+        <button id="dialog-primary" class="primary"></button>
+        <button id="dialog-secondary" class="secondary"></button>
+        <button id="dialog-map" class="text-button">Levels</button>
+      </div>
+    </section>
+    <p id="error" role="alert" hidden></p>
+  </div>
+</main>
+<script src="engine.js"></script>
+<script src="bot.js"></script>
+<script src="../shop-bench-v1/campaign.js"></script>
+<script src="view.js"></script>
+<script src="game.js"></script>
+</html>

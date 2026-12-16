@@ -1,0 +1,44 @@
+*{box-sizing:border-box}
+:root{font-family:ui-rounded,"SF Pro Rounded","Nunito","Arial Rounded MT Bold",system-ui,sans-serif;font-weight:800;color:#fff;background:#111}
+body{margin:0;overscroll-behavior:none}main{display:flex;justify-content:center}
+.board{position:relative;width:min(100vw,calc(100svh * 375 / 812));aspect-ratio:375/812;background:#2A3160;isolation:isolate;container-type:inline-size;touch-action:none;user-select:none;-webkit-user-select:none;overflow:hidden}
+canvas{display:block;width:100%;height:100%;touch-action:none}
+[hidden]{display:none!important}
+button{font:inherit;cursor:pointer}
+#controls{position:absolute;inset:0;pointer-events:none}
+/* Джерела й цілі пострілу ловить жест на полі; кнопки лишаються для клавіатури й читачів екрана. */
+.hit{position:absolute;background:transparent;border:0;padding:0;pointer-events:none;border-radius:14px}
+.hit:focus-visible{outline:3px solid #fff;box-shadow:0 0 0 6px #1B2566}
+.hud{position:absolute;top:.62%;width:11.73%;height:5.42%;background:transparent;border:0;border-radius:50%}
+.hud:focus-visible{outline:3px solid #fff}
+#map{left:2.13%}#pause{right:2.13%}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#error{position:absolute;inset:20% 8% auto;background:#fff1d6;color:#8a2a14;padding:24px;font-size:16px;border-radius:16px}
+.overlay{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;background:rgba(11,18,64,.62);padding:6%}
+.panel{width:100%;max-height:100%;overflow:auto;background:linear-gradient(#6f8bff,#4A6CF7 45%,#3b57c9);border:.8cqw solid #2c3f96;border-radius:8cqw;padding:6cqw;text-align:center;box-shadow:0 2.2cqw 0 #23317a,0 5cqw 9cqw #060a2a88,inset 0 0 0 .9cqw #ffffff44}
+.kicker{font-size:3.2cqw;letter-spacing:.12em;margin:0 0 2cqw;color:#dfe6ff}
+.panel h2{font-size:8cqw;line-height:1.1;margin:0 0 4cqw;text-shadow:0 .6cqw 0 #1B2566}
+.panel button{display:block;width:100%;min-height:13cqw;border-radius:6.5cqw;font-size:5cqw;margin:3cqw 0 0;color:#1B2566;border:.6cqw solid #1B2566}
+.panel button:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.panel .primary{background:linear-gradient(#ffe38a,#FFC61A 50%,#d99f08);box-shadow:0 1.2cqw 0 #8a6400}
+.panel .secondary{background:linear-gradient(#fff,#e7ecff);box-shadow:0 1.2cqw 0 #8792c4}
+.panel .text-button{background:transparent;border:0;color:#fff;text-decoration:underline;min-height:10cqw;font-size:4cqw}
+.reward{margin:0 0 3cqw}
+.reward .stars{display:flex;justify-content:center;align-items:flex-end;gap:1cqw;margin:0 0 3cqw}
+.reward .star{width:19cqw;height:19cqw;fill:#2A3160;stroke:#1B2566;stroke-width:1.6;stroke-linejoin:round;opacity:.55}
+.reward .star:nth-child(2){width:25cqw;height:25cqw;margin-bottom:2cqw}
+.reward .star.on{fill:#FFC61A;stroke:#9c7400;opacity:1;animation:star-pop .5s cubic-bezier(.34,1.8,.5,1) both;animation-delay:calc(.25s + var(--i) * .3s)}
+.reward.lost .stars{animation:shake .45s .2s both}
+.reward .value{display:block;font-size:13cqw;line-height:1;text-shadow:0 .8cqw 0 #1B2566}
+.reward .best{display:block;font-size:3.4cqw;color:#dfe6ff;margin:1cqw 0 3cqw}
+.reward .items{display:flex;flex-wrap:wrap;justify-content:center;gap:2cqw}
+.reward .chip{display:inline-flex;align-items:center;gap:1cqw;background:#1B2566;border:.5cqw solid #fff;border-radius:7cqw;padding:1cqw 3.4cqw 1cqw 1.6cqw;font-size:5cqw;animation:chip-in .3s cubic-bezier(.34,1.6,.5,1) both;animation-delay:calc(1.2s + var(--j) * .08s)}
+.reward .chip img{width:11cqw;height:11cqw;object-fit:contain}
+.reward .chip.lack{background:#b3243d;animation-delay:calc(.5s + var(--j) * .08s)}
+@keyframes star-pop{0%{transform:scale(0) rotate(-35deg);opacity:0}70%{transform:scale(1.25) rotate(8deg);opacity:1}100%{transform:none;opacity:1}}
+@keyframes chip-in{0%{transform:scale(.4);opacity:0}100%{transform:none;opacity:1}}
+@keyframes shake{0%,100%{transform:none}25%{transform:translateX(-2cqw)}50%{transform:translateX(2cqw)}75%{transform:translateX(-1cqw)}}
+@media (prefers-reduced-motion:reduce){.reward *{animation:none!important}}
+.level-map button{background:linear-gradient(#fff,#e7ecff);text-align:left;padding:0 5cqw;font-size:4.4cqw}
+.level-map button:disabled{opacity:.45;cursor:default}
+.level-map button[aria-pressed=true]{outline:.8cqw solid #FFC61A}
